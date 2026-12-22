@@ -11,6 +11,10 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 let soundOn = store.get('sound', true);
+// voice & sound settings (per device)
+const VOICE_DEFAULTS = { pitch: 1.2, rate: 0.85, voiceURI: '', speech: true, sfx: true, sfxVol: 0.6 };
+let voiceCfg = { ...VOICE_DEFAULTS, ...store.get('voice', {}) };
+const saveVoice = () => store.set('voice', voiceCfg);
 // players = [{ id, name, avatar, score, progress: { [game]: { unlocked, best: { [level]: stars } } } }]
 let players = store.get('players', []);
 let currentId = store.get('currentPlayer', null);
@@ -49,13 +53,13 @@ function fresh(gen) {
 // ---------- sound ----------
 let ctx;
 function tone(freq, dur = 0.15, when = 0, type = 'sine') {
-  if (!soundOn) return;
+  if (!soundOn || !voiceCfg.sfx || voiceCfg.sfxVol <= 0) return;
   try {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.value = freq;
     const t = ctx.currentTime + when;
-    g.gain.setValueAtTime(0.2, t);
+    g.gain.setValueAtTime(0.33 * voiceCfg.sfxVol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g).connect(ctx.destination);
     o.start(t); o.stop(t + dur);
@@ -68,18 +72,22 @@ const sfxTap = () => tone(740, 0.05, 0, 'sine');
 const buzz = (pattern) => { try { if (soundOn && navigator.vibrate) navigator.vibrate(pattern); } catch {} };
 const sfxWin = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, i * 0.12, 'triangle'));
 
+let thaiVoices = [];
 let thaiVoice = null;
 function loadVoice() {
   if (!('speechSynthesis' in window)) return;
-  thaiVoice = speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith('th')) || null;
+  thaiVoices = speechSynthesis.getVoices().filter((v) => v.lang && v.lang.toLowerCase().replace('_', '-').startsWith('th'));
+  thaiVoice = thaiVoices.find((v) => v.voiceURI === voiceCfg.voiceURI) || thaiVoices[0] || null;
+  if (!$('settings').classList.contains('hidden')) renderVoiceList();
 }
 if ('speechSynthesis' in window) { loadVoice(); speechSynthesis.onvoiceschanged = loadVoice; }
-function say(text) {
+function say(text, force = false) {
   if (!soundOn || !('speechSynthesis' in window)) return;
+  if (!voiceCfg.speech && !force) return;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'th-TH'; u.rate = 0.85; u.pitch = 1.2;
+    u.lang = 'th-TH'; u.rate = voiceCfg.rate; u.pitch = voiceCfg.pitch;
     if (thaiVoice) u.voice = thaiVoice;
     speechSynthesis.speak(u);
   } catch {}
@@ -902,7 +910,7 @@ function starsFor(mistakes) { return mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1;
 // ---------- screens ----------
 let currentGame = null;
 function show(screen, title) {
-  for (const s of ['menu', 'levels', 'game', 'result', 'players']) $(s).classList.toggle('hidden', s !== screen);
+  for (const s of ['menu', 'levels', 'game', 'result', 'players', 'settings']) $(s).classList.toggle('hidden', s !== screen);
   $('homeBtn').classList.toggle('hidden', screen === 'menu');
   $('title').textContent = title || 'เกมหนูน้อย';
   window.scrollTo(0, 0);
@@ -989,6 +997,65 @@ function finishLevel() {
   show('result', games[game].title);
   say(last ? 'ยอดเยี่ยม ผ่านครบทุกด่านแล้ว' : `เก่งมาก ผ่านด่าน${THAI_NUM[level]}แล้ว`);
 }
+
+// ---------- voice & sound settings ----------
+const PITCH_PRESETS = [['🐭', 'เสียงเล็ก', 1.7], ['🙂', 'ปกติ', 1.2], ['🐻', 'เสียงทุ้ม', 0.7]];
+const RATE_PRESETS = [['🐢', 'ช้า', 0.65], ['🐇', 'ปกติ', 0.85], ['🚀', 'เร็ว', 1.15]];
+const SAMPLE = 'สวัสดีจ้า มาเล่นเกมด้วยกันนะ';
+
+function presetRow(id, presets, key) {
+  $(id).replaceChildren(...presets.map(([icon, label, val]) => {
+    const b = el('button', { className: 'preset' + (Math.abs(voiceCfg[key] - val) < 0.05 ? ' sel' : '') },
+      [el('span', { className: 'pi', textContent: icon }), el('span', { textContent: label })]);
+    b.onclick = () => { voiceCfg[key] = val; saveVoice(); syncSettings(); say(SAMPLE, true); };
+    return b;
+  }));
+}
+function renderVoiceList() {
+  const box = $('voiceList');
+  if (!('speechSynthesis' in window) || !thaiVoices.length) {
+    box.replaceChildren(el('p', { className: 'note', textContent: '⚠️ เครื่องนี้ยังไม่มีเสียงพูดภาษาไทย ลองติดตั้งเสียงภาษาไทยในการตั้งค่าเครื่อง (การช่วยการเข้าถึง → เนื้อหาที่อ่านออกเสียง หรือ Text-to-speech)' }));
+    return;
+  }
+  box.replaceChildren(...thaiVoices.map((v, i) => {
+    const sel = thaiVoice && v.voiceURI === thaiVoice.voiceURI;
+    const b = el('button', { className: 'voice-opt' + (sel ? ' sel' : '') },
+      [el('span', { textContent: sel ? '🔘' : '⚪' }), el('span', { className: 'vn', textContent: v.name || `เสียงที่ ${i + 1}` })]);
+    b.onclick = () => { voiceCfg.voiceURI = v.voiceURI; thaiVoice = v; saveVoice(); renderVoiceList(); say(SAMPLE, true); };
+    return b;
+  }));
+}
+function syncSettings() {
+  presetRow('pitchPresets', PITCH_PRESETS, 'pitch');
+  presetRow('ratePresets', RATE_PRESETS, 'rate');
+  $('pitchRange').value = voiceCfg.pitch; $('pitchVal').textContent = voiceCfg.pitch.toFixed(1);
+  $('rateRange').value = voiceCfg.rate; $('rateVal').textContent = voiceCfg.rate.toFixed(2);
+  $('sfxRange').value = voiceCfg.sfxVol; $('sfxVal').textContent = `${Math.round(voiceCfg.sfxVol * 100)}%`;
+  $('speechToggle').checked = voiceCfg.speech;
+  $('sfxToggle').checked = voiceCfg.sfx;
+  $('voiceBlock').classList.toggle('off', !voiceCfg.speech);
+  $('sfxBlock').classList.toggle('off', !voiceCfg.sfx);
+}
+function showSettings() {
+  stopAll();
+  show('settings', 'ตั้งค่าเสียง');
+  $('homeBtn').classList.toggle('hidden', !me());
+  if (!soundOn) { soundOn = true; store.set('sound', true); updateSoundBtn(); }
+  loadVoice(); renderVoiceList(); syncSettings();
+}
+// sliders: update live, speak a sample when the finger lets go
+for (const [id, key] of [['pitchRange', 'pitch'], ['rateRange', 'rate']]) {
+  $(id).addEventListener('input', (e) => { voiceCfg[key] = Number(e.target.value); saveVoice(); syncSettings(); });
+  $(id).addEventListener('change', () => say(SAMPLE, true));
+}
+$('sfxRange').addEventListener('input', (e) => { voiceCfg.sfxVol = Number(e.target.value); saveVoice(); syncSettings(); });
+$('sfxRange').addEventListener('change', () => sfxGood());
+$('speechToggle').onchange = (e) => { voiceCfg.speech = e.target.checked; saveVoice(); syncSettings(); if (voiceCfg.speech) say(SAMPLE); };
+$('sfxToggle').onchange = (e) => { voiceCfg.sfx = e.target.checked; saveVoice(); syncSettings(); sfxGood(); };
+$('testVoiceBtn').onclick = () => say(SAMPLE, true);
+$('testSfxBtn').onclick = () => sfxWin();
+$('resetVoiceBtn').onclick = () => { voiceCfg = { ...VOICE_DEFAULTS }; saveVoice(); loadVoice(); renderVoiceList(); syncSettings(); say(SAMPLE, true); };
+$('settingsCard').onclick = showSettings;
 
 // ---------- wiring ----------
 // soft click for every menu/navigation button

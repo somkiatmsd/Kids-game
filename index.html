@@ -49,7 +49,8 @@
         <button class="game-card c9" data-game="odd"><span class="big">🔍</span>หาตัวที่ต่าง</button>
         <button class="game-card c10" data-game="simon"><span class="big">🎵</span>จำลำดับ</button>
         <button class="game-card c11" data-game="jigsaw"><span class="big">🧩</span>ต่อจิ๊กซอว์</button>
-        <button class="game-card c8 wide" id="rankCard"><span class="big">🏆</span>ผู้เล่น & คะแนน</button>
+        <button class="game-card c8 half" id="rankCard"><span class="big">🏆</span>คะแนน</button>
+        <button class="game-card c12 half" id="settingsCard"><span class="big">⚙️</span>ตั้งค่า</button>
       </div>
       <button id="installBtn" class="install hidden">📲 ติดตั้งลงเครื่อง</button>
     </section>
@@ -63,6 +64,44 @@
         <div id="avatarPick" class="avatar-pick"></div>
         <button id="addPlayerBtn" class="btn primary">✅ เริ่มเล่นเลย</button>
       </div>
+    </section>
+
+    <section id="settings" class="screen hidden">
+      <p class="hello">⚙️ ตั้งค่าเสียง</p>
+
+      <div class="set-card" id="voiceBlock">
+        <label class="set-head">
+          <span>🗣️ เสียงพูด</span>
+          <input type="checkbox" id="speechToggle" class="switch">
+        </label>
+        <div class="set-body">
+          <h4>ระดับเสียง (สูง / ต่ำ)</h4>
+          <div id="pitchPresets" class="presets"></div>
+          <div class="range-row"><span>🐻</span><input type="range" id="pitchRange" min="0.5" max="2" step="0.1"><span>🐭</span><b id="pitchVal"></b></div>
+
+          <h4>ความเร็วในการพูด</h4>
+          <div id="ratePresets" class="presets"></div>
+          <div class="range-row"><span>🐢</span><input type="range" id="rateRange" min="0.5" max="1.5" step="0.05"><span>🚀</span><b id="rateVal"></b></div>
+
+          <h4>เลือกเสียง</h4>
+          <div id="voiceList" class="voice-list"></div>
+          <button id="testVoiceBtn" class="btn primary">🔈 ลองฟังเสียงพูด</button>
+        </div>
+      </div>
+
+      <div class="set-card" id="sfxBlock">
+        <label class="set-head">
+          <span>🎵 เสียงเอฟเฟกต์</span>
+          <input type="checkbox" id="sfxToggle" class="switch">
+        </label>
+        <div class="set-body">
+          <div class="range-row"><span>🔈</span><input type="range" id="sfxRange" min="0" max="1" step="0.1"><span>🔊</span><b id="sfxVal"></b></div>
+          <button id="testSfxBtn" class="btn">🎶 ลองฟังเสียงเอฟเฟกต์</button>
+        </div>
+      </div>
+
+      <button id="resetVoiceBtn" class="btn">↩️ กลับเป็นค่าเริ่มต้น</button>
+      <p class="note">เสียงที่เลือกได้ขึ้นอยู่กับเครื่อง บางเสียงอาจปรับระดับเสียงสูงต่ำไม่ได้</p>
     </section>
 
     <section id="levels" class="screen hidden">

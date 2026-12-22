@@ -62,7 +62,10 @@ function tone(freq, dur = 0.15, when = 0, type = 'sine') {
   } catch {}
 }
 const sfxGood = () => { tone(660); tone(880, 0.2, 0.12); };
-const sfxBad = () => tone(200, 0.3, 0, 'square');
+// gentle "boop boop" instead of a harsh buzzer
+const sfxBad = () => { tone(330, 0.14, 0, 'sine'); tone(262, 0.2, 0.12, 'sine'); };
+const sfxTap = () => tone(740, 0.05, 0, 'sine');
+const buzz = (pattern) => { try { if (soundOn && navigator.vibrate) navigator.vibrate(pattern); } catch {} };
 const sfxWin = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, i * 0.12, 'triangle'));
 
 let thaiVoice = null;
@@ -92,6 +95,34 @@ function updateStars() {
 }
 function updateSoundBtn() { $('soundBtn').textContent = soundOn ? '🔊' : '🔇'; }
 
+// where the child last touched, so confetti bursts from their finger
+let lastTouch = { x: innerWidth / 2, y: innerHeight / 2 };
+document.addEventListener('pointerdown', (e) => { lastTouch = { x: e.clientX, y: e.clientY }; }, true);
+
+const CONFETTI_COLORS = ['#ff5c8a', '#ffb703', '#2ec4b6', '#4cc9f0', '#9b5de5', '#80ed99', '#ff8c42'];
+function confetti(x, y, count = 18, { spread = 160, rain = false } = {}) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = el('div', { className: 'confetti' });
+  for (let i = 0; i < count; i++) {
+    const bit = el('i');
+    const fun = rand(5) === 0;
+    if (fun) bit.textContent = pick(['⭐', '🎈', '✨', '💖', '🌟']);
+    else bit.style.background = pick(CONFETTI_COLORS);
+    const sx = rain ? rand(innerWidth) : x, sy = rain ? -30 : y;
+    const ang = Math.random() * Math.PI * 2, dist = spread * (0.4 + Math.random() * 0.8);
+    bit.style.left = `${sx}px`; bit.style.top = `${sy}px`;
+    bit.style.setProperty('--dx', `${rain ? randInt(-60, 60) : Math.cos(ang) * dist}px`);
+    bit.style.setProperty('--dy', `${rain ? innerHeight + 60 : Math.sin(ang) * dist + 80}px`);
+    bit.style.setProperty('--rot', `${randInt(-540, 540)}deg`);
+    bit.style.setProperty('--t', `${rain ? 1.8 + Math.random() * 1.6 : 0.9 + Math.random() * 0.5}s`);
+    if (rain) bit.style.animationDelay = `${Math.random() * 0.8}s`;
+    if (fun) { bit.style.width = 'auto'; bit.style.height = 'auto'; bit.style.background = 'none'; }
+    box.append(bit);
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), rain ? 4500 : 1600);
+}
+
 function cheer(emoji) {
   const c = $('cheer');
   c.textContent = emoji;
@@ -118,16 +149,27 @@ function setBoard(children, cls = '') {
 function renderDots() {
   $('levelLabel').textContent = `ด่าน ${session.level} · ข้อ ${Math.min(session.q + 1, QUESTIONS)}/${QUESTIONS}`;
   $('dots').replaceChildren(...Array.from({ length: QUESTIONS }, (_, i) =>
-    el('span', { className: i < session.q ? 'done' : i === session.q ? 'now' : '' })));
+    el('span', { textContent: '⭐', className: i < session.q ? 'done' : i === session.q ? 'now' : '' })));
 }
 
-function wrong() { session.mistakes++; sfxBad(); }
+let lastEncourage = 0;
+function wrong() {
+  session.mistakes++; sfxBad(); buzz([30, 60, 30]);
+  // a kind nudge, but not on every single tap
+  if (Date.now() - lastEncourage > 5000) {
+    lastEncourage = Date.now();
+    later(() => say(pick(['ลองใหม่นะ', 'เกือบแล้ว ลองอีกทีนะ', 'ไม่เป็นไร ลองใหม่จ้า'])), 250);
+  }
+}
 
 // Called when a question is answered correctly. Advances the level.
 function right(afterSay) {
   session.q++;
-  me().score++; updateStars(); sfxGood();
-  cheer(pick(['👍', '😄', '✨', '💯', '🌟']));
+  me().score++; updateStars(); sfxGood(); buzz(40);
+  $('stars').parentElement.classList.remove('bump'); void $('stars').offsetWidth;
+  $('stars').parentElement.classList.add('bump');
+  confetti(lastTouch.x, lastTouch.y);
+  cheer(pick(['👍', '😄', '✨', '💯', '🌟', '🥰', '👏']));
   renderDots();
   later(() => {
     if (afterSay) say(afterSay);
@@ -814,6 +856,7 @@ function showPlayers() {
     return row;
   }));
   $('newPlayerTitle').textContent = players.length ? 'เพิ่มผู้เล่นใหม่' : 'สวัสดี! หนูชื่ออะไร?';
+  $('rankTitle').classList.toggle('hidden', !players.length);
   chosenAvatar = AVATARS.find((a) => !players.some((p) => p.avatar === a)) || AVATARS[0];
   $('avatarPick').replaceChildren(...AVATARS.map((a) => {
     const b = el('button', { textContent: a, className: a === chosenAvatar ? 'sel' : '', ariaLabel: a });
@@ -870,7 +913,21 @@ function stopAll() {
   if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
 
-function showMenu() { stopAll(); session = null; show('menu'); }
+function greeting() {
+  const p = me();
+  const hour = new Date().getHours();
+  const hi = hour < 12 ? 'อรุณสวัสดิ์' : hour < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น';
+  return p ? { face: p.avatar, html: `${hi} <b></b>! วันนี้เล่นอะไรดีจ๊ะ?`, name: p.name, speak: `${hi} ${p.name} วันนี้เล่นอะไรดีจ๊ะ` }
+           : { face: '🐻', html: 'สวัสดีจ้า! วันนี้เล่นอะไรดี?', name: '', speak: 'สวัสดีจ้า วันนี้เล่นอะไรดี' };
+}
+function updateGreeting() {
+  const g = greeting();
+  $('mascot').textContent = g.face;
+  $('greet').innerHTML = g.html;
+  const b = $('greet').querySelector('b');
+  if (b) b.textContent = g.name; // name inserted as text, never as HTML
+}
+function showMenu() { stopAll(); session = null; show('menu'); updateGreeting(); }
 
 function showLevels(name) {
   if (!me()) return showPlayers();
@@ -878,14 +935,19 @@ function showLevels(name) {
   currentGame = name;
   const g = games[name], p = gp(name);
   show('levels', g.title);
+  say(g.title);
+  // the level to play next gets a gentle pulse
+  const nextLv = Array.from({ length: LEVELS }, (_, i) => i + 1).find((lv) => lv <= p.unlocked && !p.best[lv]);
   $('levelGrid').replaceChildren(...Array.from({ length: LEVELS }, (_, i) => {
     const lv = i + 1, isLocked = lv > p.unlocked, best = p.best[lv] || 0;
-    const b = el('button', { className: 'level-btn' + (isLocked ? ' locked' : '') }, [
+    const b = el('button', { className: 'level-btn' + (isLocked ? ' locked' : '') + (lv === nextLv ? ' next' : '') }, [
       el('span', { className: 'num', textContent: isLocked ? '🔒' : lv }),
-      el('span', { className: 'lvl-stars', textContent: best ? '⭐'.repeat(best) + '☆'.repeat(3 - best) : isLocked ? '' : '☆☆☆' }),
-      el('span', { className: 'lvl-desc', textContent: `ด่าน ${lv} · ${g.desc[i]}` }),
+      el('span', { className: 'lvl-text' }, [
+        el('span', { className: 'lvl-stars', textContent: isLocked ? '🔒🔒🔒' : '⭐'.repeat(best) + '☆'.repeat(3 - best) }),
+        el('span', { className: 'lvl-desc', textContent: `ด่าน ${lv} · ${g.desc[i]}` }),
+      ]),
     ]);
-    b.onclick = () => { if (isLocked) { sfxBad(); say('ผ่านด่านก่อนหน้าก่อนนะ'); } else startLevel(name, lv); };
+    b.onclick = () => { if (isLocked) { sfxBad(); say('ผ่านด่านก่อนหน้าก่อนนะ'); } else { say(`ด่าน${THAI_NUM[lv]}`); startLevel(name, lv); } };
     return b;
   }));
 }
@@ -915,7 +977,13 @@ function finishLevel() {
   const last = level === LEVELS;
   $('resultEmoji').textContent = last ? '🏆' : pick(['🎉', '🥳', '🎈', '🌈']);
   $('resultTitle').textContent = last ? 'ผ่านครบทุกด่านแล้ว!' : `ผ่านด่าน ${level} แล้ว!`;
-  $('resultStars').textContent = '⭐'.repeat(s) + '☆'.repeat(3 - s);
+  $('resultStars').replaceChildren(...[0, 1, 2].map((i) => {
+    const st = el('span', { textContent: '⭐', className: i < s ? '' : 'off' });
+    st.style.animationDelay = `${0.25 + i * 0.35}s`;
+    if (i < s) later(() => tone(660 + i * 180, 0.15, 0, 'triangle'), 450 + i * 350);
+    return st;
+  }));
+  later(() => confetti(0, 0, s === 3 ? 60 : 30, { rain: true }), 200);
   $('resultText').textContent = mistakes === 0 ? 'ไม่ผิดเลยสักข้อ เก่งมาก!' : `ตอบผิด ${mistakes} ครั้ง ลองใหม่ให้ได้ 3 ดาวนะ`;
   $('nextLevelBtn').classList.toggle('hidden', last);
   show('result', games[game].title);
@@ -923,6 +991,17 @@ function finishLevel() {
 }
 
 // ---------- wiring ----------
+// soft click for every menu/navigation button
+document.addEventListener('click', (e) => {
+  if (e.target.closest('.game-card, .level-btn:not(.locked), .btn, .icon-btn, .player-chip, .avatar-pick button, .rank-row, .mascot-face')) sfxTap();
+}, true);
+$('mascot').onclick = () => {
+  const m = $('mascot');
+  m.style.animation = 'none'; void m.offsetWidth; m.style.animation = '';
+  m.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25) rotate(-10deg)' }, { transform: 'scale(1)' }], { duration: 400 });
+  say(greeting().speak);
+  confetti(lastTouch.x, lastTouch.y, 10, { spread: 90 });
+};
 document.querySelectorAll('.game-card[data-game]').forEach((b) => (b.onclick = () => showLevels(b.dataset.game)));
 $('rankCard').onclick = showPlayers;
 $('playerBtn').onclick = showPlayers;
@@ -934,7 +1013,7 @@ $('replayBtn').onclick = () => startLevel(session.game, session.level);
 $('levelsBtn').onclick = () => showLevels(session.game);
 $('soundBtn').onclick = () => { soundOn = !soundOn; store.set('sound', soundOn); updateSoundBtn(); };
 if (!me() && players.length) currentId = players[0].id;
-updateStars(); updateSoundBtn();
+updateStars(); updateSoundBtn(); updateGreeting();
 if (!me()) showPlayers();
 
 // ---------- PWA ----------

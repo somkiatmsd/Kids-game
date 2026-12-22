@@ -5,15 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>เกมหนูน้อย</title>
   <meta name="description" content="เกมฝึกสมองสำหรับเด็ก: นับเลข จับคู่ภาพ ทายสี และ ก-ฮ">
-  <meta name="theme-color" content="#ff8a3d">
+  <meta name="theme-color" content="#7cc8ff">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="เกมหนูน้อย">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mali:wght@500;600;700&display=swap" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="sky" aria-hidden="true">
+    <div class="sun"></div>
+    <div class="cloud c-a"></div><div class="cloud c-b"></div><div class="cloud c-c"></div>
+    <div class="hill back"></div><div class="hill"></div>
+    <span class="flower" style="left:8%">🌼</span><span class="flower" style="left:30%">🌷</span>
+    <span class="flower" style="left:62%">🌻</span><span class="flower" style="left:86%">🌸</span>
+  </div>
   <header class="topbar">
     <button id="homeBtn" class="icon-btn hidden" aria-label="กลับหน้าหลัก">🏠</button>
     <h1 id="title">เกมหนูน้อย</h1>
@@ -24,7 +34,10 @@
 
   <main id="app">
     <section id="menu" class="screen">
-      <p class="hello">เลือกเกมที่อยากเล่นเลย!</p>
+      <div class="mascot">
+        <button id="mascot" class="mascot-face" aria-label="ทักทาย">🐻</button>
+        <div id="greet" class="bubble">สวัสดีจ้า! วันนี้เล่นอะไรดี?</div>
+      </div>
       <div class="menu-grid">
         <button class="game-card c1" data-game="count"><span class="big">🍎</span>นับเลข</button>
         <button class="game-card c2" data-game="memory"><span class="big">🃏</span>จับคู่ภาพ</button>
@@ -42,7 +55,7 @@
     </section>
 
     <section id="players" class="screen hidden">
-      <p class="hello">🏆 ตารางคะแนน</p>
+      <p id="rankTitle" class="hello">🏆 ตารางคะแนน</p>
       <ol id="rankList" class="rank-list"></ol>
       <div class="new-player">
         <h3 id="newPlayerTitle">เพิ่มผู้เล่นใหม่</h3>
@@ -53,7 +66,7 @@
     </section>
 
     <section id="levels" class="screen hidden">
-      <p class="hello">เลือกด่าน</p>
+      <p class="hello">เลือกด่านเลย! 🗺️</p>
       <div id="levelGrid" class="level-grid"></div>
     </section>
 
@@ -64,7 +77,7 @@
         <div id="resultStars" class="result-stars">⭐⭐⭐</div>
         <p id="resultText"></p>
         <div class="result-btns">
-          <button id="nextLevelBtn" class="btn primary">ด่านต่อไป ▶</button>
+          <button id="nextLevelBtn" class="btn primary">ด่านต่อไป 🚀</button>
           <button id="replayBtn" class="btn">🔁 เล่นอีกครั้ง</button>
           <button id="levelsBtn" class="btn">📋 เลือกด่าน</button>
         </div>

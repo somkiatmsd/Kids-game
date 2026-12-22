@@ -1,4 +1,6 @@
-const CACHE = 'kids-game-v6';
+const CACHE = 'kids-game-v7';
+// the playful font comes from Google Fonts; keep a copy so it works offline too
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const ASSETS = [
   './',
   './index.html',
@@ -29,13 +31,14 @@ self.addEventListener('fetch', (e) => {
     caches.match(e.request, { ignoreSearch: true }).then((cached) => {
       const net = fetch(e.request)
         .then((res) => {
-          if (res.ok && new URL(e.request.url).origin === location.origin) {
+          const url = new URL(e.request.url);
+          if (res.ok && (url.origin === location.origin || FONT_HOSTS.includes(url.hostname))) {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put(e.request, copy));
           }
           return res;
         })
-        .catch(() => cached || caches.match('./index.html'));
+        .catch(() => cached || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()));
       return cached || net;
     })
   );

@@ -186,7 +186,7 @@ function right(afterSay) {
 }
 
 // Generic multiple choice: options = [{label, value, small?, style?, node?}], answer = value
-function choices(options, answer, afterSay) {
+function choices(options, answer, afterSay, onGood) {
   const box = $('choices');
   const n = options.length;
   box.className = 'choices ' + (n === 2 ? 'two' : n === 3 ? 'three' : n === 6 ? 'three' : 'four');
@@ -199,7 +199,7 @@ function choices(options, answer, afterSay) {
     if (o.small) b.append(el('small', { textContent: o.small }));
     b.onclick = () => {
       if (locked) return;
-      if (o.value === answer) { locked = true; b.classList.add('good'); right(afterSay); }
+      if (o.value === answer) { locked = true; b.classList.add('good'); if (onGood) onGood(); right(afterSay); }
       else { wrong(); b.classList.add('bad'); setTimeout(() => b.classList.remove('bad'), 450); }
     };
     box.append(b);
@@ -1097,6 +1097,426 @@ games.simon = {
     setBoard([grid, dots, status]);
     say('ดูแล้วกดตามนะ');
     playSeq(1200);
+  },
+};
+
+// ---------- pattern (what comes next?) ----------
+const PATTERN_SETS = [
+  ['🍎', '🍌', '🍇', '🍊'], ['🐶', '🐱', '🐰', '🐸'], ['🔴', '🟡', '🔵', '🟢'],
+  ['⭐', '🌙', '☀️', '☁️'], ['🚗', '🚌', '🚲', '✈️'], ['🌸', '🍀', '🍄', '🌻'],
+];
+const ARROWS = ['⬆️', '↗️', '➡️', '↘️', '⬇️', '↙️', '⬅️', '↖️'];
+const PAT_SHAPES = ['วงกลม', 'สามเหลี่ยม', 'สี่เหลี่ยมจัตุรัส', 'ดาว', 'หัวใจ'];
+const PAT_COLORS = ['#ff5a5a', '#1e88ff', '#2ecc40', '#ffb300', '#9b4dff'];
+const patCell = (content, miss) => el('span', { className: 'pat' + (miss ? ' miss' : '') }, [miss ? '?' : content]);
+
+games.pattern = {
+  title: 'ต่อแบบรูป', icon: '🔁',
+  levels: {
+    small: [
+      { d: 'แบบ AB', units: [[0, 1]], o: 2 },
+      { d: 'แบบ AAB / ABB', units: [[0, 0, 1], [0, 1, 1]], o: 2 },
+      { d: 'แบบ ABC', units: [[0, 1, 2]], o: 3 },
+      { d: 'แบบ AABB / ABAC', units: [[0, 0, 1, 1], [0, 1, 0, 2], [0, 1, 2, 1]], o: 3 },
+      { d: 'หาช่องที่หายไป', units: [[0, 1], [0, 1, 2], [0, 0, 1]], o: 3, mid: true },
+    ],
+    big: [
+      { d: 'แบบยาว หาช่องที่หายไป', units: [[0, 1, 2, 3], [0, 0, 1, 2], [0, 1, 1, 2, 2], [0, 1, 2, 1]], o: 4, mid: true },
+      { d: 'ลูกศรหมุน', kind: 'arrow' },
+      { d: 'รูปทรงและสีเปลี่ยนคนละจังหวะ', kind: 'shapeColor' },
+      { d: 'ลำดับตัวเลข', kind: 'num' },
+      { d: 'ลำดับตัวเลขขั้นสูง', kind: 'num2' },
+    ],
+  },
+  round(lv) {
+    const L = lvl(this, lv);
+    if (L.kind) return this[L.kind]();
+    const { unit, sym, total, miss } = fresh(() => {
+      const unit = pick(L.units), u = unit.length;
+      const total = L.mid ? Math.min(3 * u, 10) : Math.min(2 * u + 1 + rand(u), 10);
+      return { unit, sym: shuffle(pick(PATTERN_SETS)), total, miss: L.mid ? rand(total) : total - 1 };
+    });
+    const seq = Array.from({ length: total }, (_, i) => sym[unit[i % unit.length]]);
+    const ans = seq[miss];
+    const used = [...new Set(unit)].map((k) => sym[k]);
+    const opts = shuffle([...used, ...sym.filter((s) => !used.includes(s))].slice(0, Math.max(L.o, used.length)));
+    if (L.mid) setPrompt('ช่องที่หายไปคืออะไร?', 'ดูแบบรูป แล้วหาช่องที่หายไปนะ');
+    else setPrompt('ต่อไปคืออะไร?', 'ดูแบบรูป แล้วเลือกตัวต่อไปนะ');
+    const cells = seq.map((s, i) => patCell(s, i === miss));
+    setBoard(cells, 'pattern-board');
+    choices(opts.map((s) => ({ label: s, value: s })), ans, null, () => this.reveal(cells[miss], ans));
+  },
+  reveal(cell, content) {
+    cell.classList.remove('miss'); cell.classList.add('found');
+    cell.replaceChildren(content);
+  },
+  arrow() {
+    const { start, step } = fresh(() => ({ start: rand(8), step: pick([2, -2, 1, -1]) }));
+    const at = (k) => ARROWS[(((start + step * k) % 8) + 8) % 8];
+    const seq = Array.from({ length: 5 }, (_, k) => at(k));
+    const ans = at(5);
+    const set = new Set([ans, at(4), at(6), ARROWS[(ARROWS.indexOf(ans) + 4) % 8]]);
+    for (const a of shuffle(ARROWS)) { if (set.size >= 4) break; set.add(a); }
+    setPrompt('ลูกศรหมุนไป ต่อไปชี้ทางไหน?', 'ลูกศรหมุนไปเรื่อยๆ ต่อไปจะชี้ทางไหน');
+    const cells = [...seq.map((a) => patCell(a)), patCell('', true)];
+    setBoard(cells, 'pattern-board');
+    choices(shuffle([...set]).slice(0, 4).map((a) => ({ label: a, value: a })), ans, null, () => this.reveal(cells[5], ans));
+  },
+  shapeColor() {
+    const { shapes, colors, sp } = fresh(() => ({ shapes: sample(PAT_SHAPES, 3), colors: sample(PAT_COLORS, 3), sp: pick([2, 3]) }));
+    const cp = 5 - sp; // shape and colour repeat on different beats (2 and 3)
+    const item = (k) => [shapes[k % sp], colors[k % cp]];
+    const node = ([s, c]) => shapeSvg(s, c, 0, 'pat-shape');
+    const [as, ac] = item(6);
+    const otherShape = shapes.find((s, i) => i < sp && s !== as) || shapes.find((s) => s !== as);
+    const otherColor = colors.find((c, i) => i < cp && c !== ac) || colors.find((c) => c !== ac);
+    const opts = [[as, ac], [otherShape, ac], [as, otherColor], [otherShape, otherColor]];
+    setPrompt('ต่อไปคือรูปไหน?', 'ดูทั้งรูปทรงและสีนะ ต่อไปคือรูปไหน');
+    const cells = [...Array.from({ length: 6 }, (_, k) => patCell(node(item(k)))), patCell('', true)];
+    setBoard(cells, 'pattern-board');
+    choices(shuffle(opts).map((o) => ({ value: o.join('|'), node: node(o) })), `${as}|${ac}`, null,
+      () => this.reveal(cells[6], node([as, ac])));
+  },
+  num() {
+    const { start, step, miss } = fresh(() => {
+      const step = pick([2, 3, 4, 5, 10, -2, -3, -5]);
+      const start = step > 0 ? randInt(0, 20) : randInt(-step * 5, 40);
+      return { start, step, miss: pick([2, 3, 5, 5]) };
+    });
+    const seq = Array.from({ length: 6 }, (_, k) => start + step * k);
+    this.numBoard(seq, miss, [step, -step, 1, -1, 2 * step], step > 0 ? `เพิ่มทีละ ${step}` : `ลดทีละ ${-step}`);
+  },
+  num2() {
+    const seq = fresh(() => {
+      const kind = pick(['double', 'grow', 'alt', 'square']);
+      if (kind === 'double') { const a = randInt(1, 3); return Array.from({ length: 6 }, (_, k) => a * 2 ** k); }
+      if (kind === 'grow') { let v = randInt(1, 5); return Array.from({ length: 6 }, (_, k) => (v += k)); }
+      if (kind === 'square') return Array.from({ length: 6 }, (_, k) => (k + 1) ** 2);
+      const up = randInt(3, 5), down = randInt(1, up - 1); let v = randInt(1, 10);
+      return Array.from({ length: 6 }, (_, k) => (k === 0 ? v : (v += k % 2 ? up : -down)));
+    });
+    const d = seq[5] - seq[4];
+    this.numBoard(seq, 5, [1, -1, 2, -2, d, -d, seq[4] - seq[3]], '');
+  },
+  numBoard(seq, miss, deltas, rule) {
+    const ans = seq[miss];
+    setPrompt('เลขที่หายไปคือ?', 'ดูว่าเลขเปลี่ยนไปทีละเท่าไร แล้วหาเลขที่หายไปนะ');
+    const cells = seq.map((v, i) => el('span', { className: 'seqnum' + (i === miss ? ' miss' : ''), textContent: i === miss ? '?' : v }));
+    setBoard(cells);
+    choices(offsetOptions(ans, deltas, 4, 0), ans, rule || null, () => { cells[miss].textContent = ans; cells[miss].classList.remove('miss'); });
+  },
+};
+
+// ---------- robot path (plan the moves) ----------
+const DIRS = { u: [-1, 0, '⬆️', 'ขึ้น'], d: [1, 0, '⬇️', 'ลง'], l: [0, -1, '⬅️', 'ซ้าย'], r: [0, 1, '➡️', 'ขวา'] };
+// fewest commands from a to b on an n×n grid, where one command moves 1..maxRun cells straight
+function robotMoves(n, blocked, a, b, maxRun) {
+  const dist = new Map([[a, 0]]), q = [a];
+  for (let h = 0; h < q.length; h++) {
+    const p = q[h];
+    if (p === b) return dist.get(p);
+    for (const [dr, dc] of Object.values(DIRS)) {
+      let r = Math.floor(p / n), c = p % n;
+      for (let k = 1; k <= maxRun; k++) {
+        r += dr; c += dc;
+        if (r < 0 || c < 0 || r >= n || c >= n || blocked.has(r * n + c)) break;
+        const np = r * n + c;
+        if (!dist.has(np)) { dist.set(np, dist.get(p) + 1); q.push(np); }
+      }
+    }
+  }
+  return -1;
+}
+
+games.robot = {
+  title: 'พาน้องกลับบ้าน', icon: '🤖',
+  levels: {
+    small: [
+      { d: 'กดทีละก้าว', n: 3, rocks: 1, direct: true, min: 2 },
+      { d: 'กดทีละก้าว มีต้นไม้ขวาง', n: 4, rocks: 3, direct: true, min: 3 },
+      { d: 'วางลูกศรก่อน แล้วกดเดิน', n: 3, rocks: 1, min: 2 },
+      { d: 'วางลูกศร มีต้นไม้ขวาง', n: 4, rocks: 3, min: 3 },
+      { d: 'ทางไกลขึ้น', n: 4, rocks: 4, min: 4 },
+    ],
+    big: [
+      { d: '5×5 มีสิ่งกีดขวาง', n: 5, rocks: 6, min: 5 },
+      { d: 'เก็บดาวก่อนกลับบ้าน', n: 5, rocks: 5, star: true, min: 5 },
+      { d: 'ทางคดเคี้ยว + เก็บดาว', n: 5, rocks: 8, star: true, min: 6 },
+      { d: 'คำสั่งซ้ำ ×2 ×3 (จำกัดคำสั่ง)', n: 6, rocks: 7, rep: true, min: 6 },
+      { d: 'คำสั่งซ้ำ + เก็บดาว', n: 6, rocks: 8, rep: true, star: true, min: 7 },
+    ],
+  },
+  makeMap(L) {
+    const { n } = L;
+    for (let tries = 0; tries < 500; tries++) {
+      const cells = shuffle(Array.from({ length: n * n }, (_, i) => i));
+      const start = cells[0], home = cells[1], star = L.star ? cells[2] : -1;
+      const rocks = new Set(cells.slice(L.star ? 3 : 2, (L.star ? 3 : 2) + L.rocks));
+      const steps = L.star ? robotMoves(n, rocks, start, star, 1) + robotMoves(n, rocks, star, home, 1) : robotMoves(n, rocks, start, home, 1);
+      if (L.star && (robotMoves(n, rocks, start, star, 1) < 2 || robotMoves(n, rocks, star, home, 1) < 2)) continue;
+      if (steps < L.min || steps > L.min + 4) continue;
+      let limit = 0;
+      if (L.rep) {
+        const cmds = L.star ? robotMoves(n, rocks, start, star, 3) + robotMoves(n, rocks, star, home, 3) : robotMoves(n, rocks, start, home, 3);
+        if (steps - cmds < 2) continue; // repeats must actually help
+        limit = cmds + 1;
+      }
+      return { start, home, star, rocks: [...rocks], limit, steps };
+    }
+    return null;
+  },
+  round(lv) {
+    const L = lvl(this, lv);
+    const { n } = L;
+    const map = fresh(() => this.makeMap(L));
+    const rocks = new Set(map.rocks);
+    const hero = (me() && me().avatar) || '🐰';
+    const maxCmds = map.limit || 14;
+    let pos = map.start, got = false, busy = false, done = false;
+    const program = [];
+
+    if (L.direct) setPrompt(`พา ${hero} กลับบ้าน 🏠`, 'กดลูกศร พาน้องกลับบ้านนะ');
+    else if (L.star) setPrompt('เก็บ ⭐ แล้วกลับ 🏠', 'วางลูกศรให้ไปเก็บดาวก่อน แล้วกลับบ้าน จากนั้นกดปุ่มเดินนะ');
+    else setPrompt('วางลูกศร แล้วกด ▶️', 'วางลูกศรให้ครบก่อน แล้วกดปุ่มเดินนะ');
+    $('choices').replaceChildren();
+
+    const grid = el('div', { className: 'robot-grid' });
+    grid.style.setProperty('--n', n);
+    grid.dataset.n = n;
+    const cellNodes = [];
+    for (let i = 0; i < n * n; i++) {
+      const kind = rocks.has(i) ? 'rock' : i === map.home ? 'home' : i === map.star ? 'star' : '';
+      const c = el('div', { className: 'rcell ' + kind, textContent: { rock: pick(['🌳', '🪨', '🌵']), home: '🏠', star: '⭐' }[kind] || '' });
+      c.dataset.kind = kind || 'empty';
+      if (i === map.start) c.dataset.start = '1';
+      cellNodes.push(c); grid.append(c);
+    }
+    const heroNode = el('div', { className: 'hero', textContent: hero });
+    grid.append(heroNode);
+    const place = () => { heroNode.style.transform = `translate(${(pos % n) * 100}%, ${Math.floor(pos / n) * 100}%)`; };
+    const status = el('div', { className: 'moves' });
+    const prog = el('div', { className: 'prog' });
+
+    function renderProg(active = -1) {
+      prog.replaceChildren(...program.map((t, i) => {
+        const b = el('button', { className: 'tok' + (i === active ? ' now' : ''), textContent: DIRS[t.dir][2] + (t.n > 1 ? `×${t.n}` : ''), ariaLabel: 'ลบคำสั่งนี้' });
+        b.onclick = () => { if (busy || done) return; program.splice(i, 1); tone(300, 0.06); renderProg(); };
+        return b;
+      }));
+      if (!program.length) prog.append(el('span', { className: 'hint', textContent: 'แตะลูกศรด้านล่างเพื่อวางคำสั่ง' }));
+      status.textContent = map.limit ? `คำสั่ง ${program.length}/${map.limit}` : '';
+    }
+    function bump() {
+      heroNode.classList.remove('bump'); void heroNode.offsetWidth; heroNode.classList.add('bump');
+      tone(160, 0.12, 0, 'square');
+    }
+    function arrive() {
+      if (pos === map.star && !got) {
+        got = true; cellNodes[map.star].classList.add('got'); tone(880, 0.1); tone(1180, 0.12, 0.08);
+      }
+      if (pos === map.home && (map.star < 0 || got)) {
+        done = true; heroNode.classList.add('home');
+        right('เก่งมาก ถึงบ้านแล้ว');
+        return true;
+      }
+      return false;
+    }
+    // one step; returns false if blocked
+    function step(dir) {
+      const [dr, dc] = DIRS[dir];
+      const r = Math.floor(pos / n) + dr, c = (pos % n) + dc;
+      if (r < 0 || c < 0 || r >= n || c >= n || rocks.has(r * n + c)) { bump(); return false; }
+      pos = r * n + c; place(); tone(500 + rand(120), 0.05);
+      return true;
+    }
+    function resetHero() {
+      pos = map.start; got = false; place();
+      if (map.star >= 0) cellNodes[map.star].classList.remove('got');
+    }
+    function fail(msg) {
+      wrong(); status.textContent = '❌ ' + msg;
+      later(() => { resetHero(); busy = false; renderProg(); }, 1000);
+    }
+    function run() {
+      if (busy || done) return;
+      if (!program.length) { say('วางลูกศรก่อนนะ'); return; }
+      busy = true; resetHero();
+      const steps = program.flatMap((t, i) => Array(t.n).fill([t.dir, i]));
+      let k = 0;
+      const tick = () => {
+        if (k >= steps.length) { fail(map.star >= 0 && !got ? 'ยังไม่ได้เก็บดาว ลองแก้คำสั่งนะ' : 'ยังไม่ถึงบ้าน ลองแก้คำสั่งนะ'); return; }
+        const [dir, ti] = steps[k++];
+        renderProg(ti);
+        if (!step(dir)) { fail('ชนแล้ว! ลองแก้คำสั่งนะ'); return; }
+        if (arrive()) { renderProg(); return; }
+        later(tick, 430);
+      };
+      later(tick, 250);
+    }
+    function press(dir) {
+      if (busy || done) return;
+      if (L.direct) { if (step(dir)) arrive(); return; }
+      if (program.length >= maxCmds) {
+        bump(); say(map.limit ? `ใช้ได้ไม่เกิน ${map.limit} คำสั่ง ลองใช้ปุ่มซ้ำนะ` : 'คำสั่งเต็มแล้ว');
+        return;
+      }
+      program.push({ dir, n: 1 }); tone(620, 0.05); renderProg();
+    }
+    function repeat(times) {
+      if (busy || done || !program.length) return;
+      const last = program[program.length - 1];
+      last.n = last.n === times ? 1 : times; tone(760, 0.06); renderProg();
+    }
+
+    const pad = el('div', { className: 'robot-pad' + (L.direct ? ' direct' : '') });
+    for (const d of ['u', 'l', 'r', 'd']) {
+      const b = el('button', { className: 'rbtn ' + d, textContent: DIRS[d][2], ariaLabel: DIRS[d][3] });
+      b.dataset.dir = d;
+      b.onclick = () => press(d);
+      pad.append(b);
+    }
+    const parts = [grid];
+    if (L.direct) {
+      parts.push(pad);
+    } else {
+      const tools = el('div', { className: 'robot-tools' });
+      if (L.rep) for (const t of [2, 3]) tools.append(el('button', { className: 'rtool rep', textContent: `×${t}`, ariaLabel: `ซ้ำ ${t} ครั้ง`, onclick: () => repeat(t) }));
+      tools.append(
+        el('button', { className: 'rtool', textContent: '⌫', ariaLabel: 'ลบ', onclick: () => { if (!busy && !done && program.pop()) { tone(300, 0.06); renderProg(); } } }),
+        el('button', { className: 'rtool run', textContent: '▶️ เดิน', ariaLabel: 'เดิน', onclick: run }),
+      );
+      if (map.limit) parts.push(status);
+      parts.push(prog, el('div', { className: 'robot-ctrl' }, [pad, tools]));
+      renderProg();
+    }
+    place();
+    setBoard(parts, 'robot-board');
+  },
+};
+
+// ---------- picture sudoku ----------
+const SUDOKU_SETS = {
+  3: [['🐶', '🐱', '🐰'], ['🍎', '🍌', '🍇'], ['🔴', '🟡', '🔵']],
+  4: [['🍎', '🍌', '🍇', '🍊'], ['🐶', '🐱', '🐰', '🐸'], ['🚗', '🚌', '🚲', '✈️']],
+  6: [['🍎', '🍌', '🍇', '🍊', '🍉', '🥝'], ['🐶', '🐱', '🐰', '🐸', '🐼', '🦁'], ['1', '2', '3', '4', '5', '6']],
+};
+const boxOf = (n) => (n === 4 ? [2, 2] : n === 6 ? [2, 3] : [1, n]); // [rows, cols] per box
+function sudokuSolve(g, n, limit = 2) {
+  const [br, bc] = boxOf(n);
+  const ok = (i, v) => {
+    const r = Math.floor(i / n), c = i % n, r0 = r - (r % br), c0 = c - (c % bc);
+    for (let k = 0; k < n; k++) {
+      if (g[r * n + k] === v || g[k * n + c] === v) return false;
+      if (g[(r0 + Math.floor(k / bc)) * n + c0 + (k % bc)] === v) return false;
+    }
+    return true;
+  };
+  let count = 0;
+  (function go() {
+    const i = g.indexOf(-1);
+    if (i < 0) { count++; return; }
+    for (let v = 0; v < n && count < limit; v++) if (ok(i, v)) { g[i] = v; go(); g[i] = -1; }
+  })();
+  return count;
+}
+function makeSudoku(n, holes) {
+  const [br, bc] = boxOf(n);
+  const band = (size, groups) => shuffle([...Array(groups).keys()]).flatMap((b) => shuffle([...Array(size).keys()]).map((k) => b * size + k));
+  const rows = band(br, n / br), cols = band(bc, n / bc), perm = shuffle([...Array(n).keys()]);
+  const sol = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const R = rows[r], C = cols[c];
+    sol.push(perm[(bc * (R % br) + Math.floor(R / br) + C) % n]);
+  }
+  for (let tries = 0; tries < 30; tries++) {
+    const g = [...sol];
+    let removed = 0;
+    for (const i of shuffle([...Array(n * n).keys()])) {
+      if (removed >= holes) break;
+      const v = g[i]; g[i] = -1;
+      if (sudokuSolve([...g], n) === 1) removed++; else g[i] = v;
+    }
+    if (removed >= holes) return { sol, grid: g };
+  }
+  return makeSudoku(n, holes);
+}
+
+games.sudoku = {
+  title: 'ซูโดกุภาพ', icon: '🧠',
+  levels: {
+    small: [
+      { d: '3×3 เติม 2 ช่อง', n: 3, holes: 2 }, { d: '3×3 เติม 3 ช่อง', n: 3, holes: 3 },
+      { d: '3×3 เติม 4 ช่อง', n: 3, holes: 4 }, { d: '4×4 เติม 4 ช่อง', n: 4, holes: 4 },
+      { d: '4×4 เติม 6 ช่อง', n: 4, holes: 6 },
+    ],
+    big: [
+      { d: '4×4 เติม 6 ช่อง', n: 4, holes: 6 }, { d: '4×4 เติม 8 ช่อง', n: 4, holes: 8 },
+      { d: '4×4 เติม 10 ช่อง', n: 4, holes: 10 }, { d: '6×6 เติม 8 ช่อง', n: 6, holes: 8 },
+      { d: '6×6 เติม 12 ช่อง', n: 6, holes: 12 },
+    ],
+  },
+  round(lv) {
+    const L = lvl(this, lv);
+    const { n } = L;
+    const [br, bc] = boxOf(n);
+    const { sol, grid: g } = fresh(() => makeSudoku(n, L.holes));
+    const syms = pick(SUDOKU_SETS[n]);
+    if (n === 3) setPrompt('ไม่ซ้ำ แถว · แนวตั้ง', 'เติมภาพให้ครบ แต่ละแถวและแต่ละแนวตั้ง ต้องมีภาพไม่ซ้ำกันนะ');
+    else setPrompt('ไม่ซ้ำ แถว · แนวตั้ง · กรอบ', 'เติมภาพให้ครบ ห้ามซ้ำในแถว แนวตั้ง และในกรอบเดียวกันนะ');
+    $('choices').replaceChildren();
+
+    const board = el('div', { className: 'sudoku' });
+    board.style.setProperty('--n', n);
+    let selected = -1, left = L.holes;
+    const cells = g.map((v, i) => {
+      const r = Math.floor(i / n), c = i % n;
+      const cell = el('button', { className: 'scell' + (v < 0 ? ' empty' : ' given'), textContent: v < 0 ? '' : syms[v], ariaLabel: v < 0 ? 'ช่องว่าง' : syms[v] });
+      if (n > 3 && c > 0 && c % bc === 0) cell.classList.add('bl');
+      if (n > 3 && r > 0 && r % br === 0) cell.classList.add('bt');
+      cell.onclick = () => { if (g[i] < 0) { select(i); tone(560, 0.05); } };
+      board.append(cell);
+      return cell;
+    });
+    function select(i) {
+      selected = i;
+      const r = Math.floor(i / n), c = i % n;
+      cells.forEach((cell, j) => {
+        const rj = Math.floor(j / n), cj = j % n;
+        const sameBox = n > 3 && Math.floor(rj / br) === Math.floor(r / br) && Math.floor(cj / bc) === Math.floor(c / bc);
+        cell.classList.toggle('sel', j === i);
+        cell.classList.toggle('hl', j !== i && (rj === r || cj === c || sameBox));
+      });
+    }
+    const nextEmpty = (from) => {
+      for (let k = 1; k <= n * n; k++) { const j = (from + k) % (n * n); if (g[j] < 0) return j; }
+      return -1;
+    };
+    const palette = el('div', { className: 'palette' });
+    palette.style.setProperty('--n', n);
+    syms.forEach((s, v) => {
+      const b = el('button', { className: 'pal', textContent: s, ariaLabel: s });
+      b.onclick = () => {
+        if (selected < 0 || g[selected] >= 0) return;
+        const cell = cells[selected];
+        if (sol[selected] === v) {
+          g[selected] = v; left--;
+          cell.textContent = s; cell.classList.remove('empty'); cell.classList.add('filled');
+          tone(700, 0.08); tone(900, 0.1, 0.06);
+          if (left === 0) {
+            cells.forEach((x) => x.classList.remove('sel', 'hl'));
+            board.classList.add('solved');
+            right('เก่งมาก ไม่ซ้ำกันเลย');
+          } else select(nextEmpty(selected));
+        } else {
+          wrong();
+          cell.classList.remove('bad'); void cell.offsetWidth; cell.classList.add('bad');
+          b.classList.add('bad'); setTimeout(() => b.classList.remove('bad'), 450);
+        }
+      };
+      palette.append(b);
+    });
+    select(nextEmpty(n * n - 1));
+    setBoard([board, palette], 'sudoku-board');
   },
 };
 

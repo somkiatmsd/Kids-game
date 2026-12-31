@@ -1,4 +1,4 @@
-const CACHE = 'kids-game-v9';
+const CACHE = 'kids-game-v10';
 // the playful font comes from Google Fonts; keep a copy so it works offline too
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 const ASSETS = [

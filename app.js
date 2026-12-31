@@ -277,94 +277,223 @@ const THAI = [
   ['ฮ', 'นกฮูก', '🦉'],
 ];
 
+// ---------- age groups ----------
+const AGES = {
+  small: { icon: '🧸', label: '3–6 ขวบ', say: 'สามถึงหกขวบ' },
+  big: { icon: '🎒', label: '7–10 ขวบ', say: 'เจ็ดถึงสิบขวบ' },
+};
+const age = () => (me() && me().age) || 'small';
+const lvl = (g, lv) => g.levels[age()][lv - 1];
+const titleOf = (name) => { const g = games[name]; return (g.titles && g.titles[age()]) || g.title; };
+const iconOf = (name) => { const g = games[name]; return (g.icons && g.icons[age()]) || g.icon; };
+
+// Thai number words up to 100
+function thaiNum(n) {
+  if (n <= 20) return THAI_NUM[n];
+  if (n === 100) return 'หนึ่งร้อย';
+  const t = Math.floor(n / 10), o = n % 10;
+  const tens = t === 2 ? 'ยี่สิบ' : `${THAI_NUM[t]}สิบ`;
+  return tens + (o === 0 ? '' : o === 1 ? 'เอ็ด' : THAI_NUM[o]);
+}
+// answer + distractors made from offsets (good for bigger numbers)
+function offsetOptions(ans, deltas, count = 4, min = 0) {
+  const set = new Set([ans]);
+  for (const d of shuffle(deltas)) { if (set.size >= count) break; if (ans + d >= min) set.add(ans + d); }
+  for (let k = 1; set.size < count; k++) set.add(ans + k);
+  return shuffle([...set]).map((n) => ({ label: String(n), value: n }));
+}
+const wordOpt = (text) => el('span', { className: 'word-opt', textContent: text });
+
+const COLOR_HEX = Object.fromEntries([...COLORS, ['เทา', '#9e9e9e']]);
+const COLOR_MIX = [['แดง', 'เหลือง', 'ส้ม'], ['เหลือง', 'น้ำเงิน', 'เขียว'], ['แดง', 'น้ำเงิน', 'ม่วง'], ['แดง', 'ขาว', 'ชมพู'], ['ดำ', 'ขาว', 'เทา']];
+const swatch = (name) => { const s = el('span', { className: 'swatch-dot', ariaLabel: name }); s.style.background = COLOR_HEX[name]; return s; };
+const POLYS = [['สามเหลี่ยม', 3], ['สี่เหลี่ยมจัตุรัส', 4], ['สี่เหลี่ยมผืนผ้า', 4], ['ข้าวหลามตัด', 4], ['ห้าเหลี่ยม', 5], ['หกเหลี่ยม', 6]];
+
+// words for 7-10 reading: [picture, word]; first consonant found automatically
+const THAI_WORDS = [
+  ['🐱', 'แมว'], ['🐟', 'ปลา'], ['🐘', 'ช้าง'], ['🐔', 'ไก่'], ['🦆', 'เป็ด'], ['🐢', 'เต่า'], ['🐍', 'งู'],
+  ['🐄', 'วัว'], ['🐸', 'กบ'], ['🦀', 'ปู'], ['🐝', 'ผึ้ง'], ['🌳', 'ต้นไม้'], ['🏠', 'บ้าน'], ['🚗', 'รถ'],
+  ['⛵', 'เรือ'], ['🌸', 'ดอกไม้'], ['🍌', 'กล้วย'], ['🥚', 'ไข่'], ['🦷', 'ฟัน'], ['🐒', 'ลิง'], ['🐯', 'เสือ'],
+  ['🐴', 'ม้า'], ['🍚', 'ข้าว'], ['💧', 'น้ำ'], ['🔥', 'ไฟ'], ['🐜', 'มด'], ['🦐', 'กุ้ง'], ['🐦', 'นก'],
+  ['🍉', 'แตงโม'], ['🪑', 'เก้าอี้'], ['☂️', 'ร่ม'], ['🕯️', 'เทียน'], ['🐑', 'แกะ'], ['🐊', 'จระเข้'],
+  ['🍽️', 'จาน'], ['🎈', 'ลูกโป่ง'], ['👀', 'ตา'], ['⭐', 'ดาว'], ['🧦', 'ถุงเท้า'], ['🐃', 'ควาย'], ['🔔', 'ระฆัง'],
+];
+const isConsonant = (ch) => ch >= 'ก' && ch <= 'ฮ';
+const firstConsonantIndex = (w) => [...w].findIndex(isConsonant);
+const CONSONANTS = 'กขคงจฉชซดตถทธนบปผฝพฟภมยรลวศษสหอฮ';
+// look-alike letters, used to make tricky wrong answers
+const LOOKALIKE = {
+  ก: 'ถภฦ', ข: 'ชซฃ', ค: 'ดตศ', ง: 'จฉ', จ: 'งฉ', ช: 'ซข', ซ: 'ชข', ด: 'ตคศ', ต: 'ดถค', ถ: 'ภตก',
+  ท: 'หพฑ', น: 'มหบ', บ: 'ปษน', ป: 'บผษ', ผ: 'ฝพป', พ: 'ผฟฬ', ฟ: 'พฝผ', ม: 'นทฆ', ร: 'ธวฐ', ล: 'สฉศ',
+  ว: 'รอธ', ส: 'ลศฉ', ห: 'ทนพ', อ: 'ฮวอ', ฮ: 'อฬ', ย: 'ฆบป',
+};
+function lookalikes(ch, count) {
+  const out = [...new Set([...(LOOKALIKE[ch] || '')].filter((c) => c !== ch))];
+  for (const c of shuffle([...CONSONANTS])) { if (out.length >= count) break; if (c !== ch && !out.includes(c)) out.push(c); }
+  return out.slice(0, count);
+}
+
 // ---------- games ----------
-// Each game: title, desc[level-1], round(level) builds one question.
+// Each game has levels.small / levels.big (5 each); `d` is the level description.
 const games = {
   count: {
-    title: 'นับเลข',
-    desc: ['1–3', '1–5', '1–10', '6–15', 'นับเฉพาะที่บอก'],
+    title: 'นับเลข', icon: '🍎', titles: { big: 'นับเลขเยอะ ๆ' }, icons: { big: '💯' },
+    levels: {
+      small: [
+        { d: '1–3', r: [1, 3], o: 3 }, { d: '1–5', r: [1, 5], o: 3 }, { d: '1–7', r: [1, 7], o: 3 },
+        { d: '1–10', r: [1, 10], o: 4 }, { d: 'นับเฉพาะที่บอก', r: [2, 8], o: 4, mix: true },
+      ],
+      big: [
+        { d: '11–20', r: [11, 20], o: 4 }, { d: 'นับเฉพาะที่บอก 10–20', r: [10, 20], o: 4, mix: true },
+        { d: 'สิบและหน่วย ถึง 50', r: [21, 50], tens: true }, { d: 'สิบและหน่วย ถึง 99', r: [51, 99], tens: true },
+        { d: 'นับทีละ 2, 5, 10', skip: true },
+      ],
+    },
     round(lv) {
-      const ranges = [[1, 3], [1, 5], [1, 10], [6, 15], [5, 15]];
-      const opts = [3, 3, 4, 4, 4][lv - 1];
-      const n = fresh(() => randInt(...ranges[lv - 1]));
+      const L = lvl(this, lv);
+      if (L.skip) {
+        const { step, start, mi } = fresh(() => ({ step: pick([2, 5, 10]), start: randInt(0, 4), mi: randInt(1, 4) }));
+        const seq = Array.from({ length: 5 }, (_, i) => (start + i) * step);
+        const ans = seq[mi];
+        setPrompt('เลขที่หายไปคือ?', `นับทีละ${THAI_NUM[step]} เลขที่หายไปคืออะไร`);
+        setBoard(seq.map((v, i) => el('span', { className: 'seqnum' + (i === mi ? ' miss' : ''), textContent: i === mi ? '?' : v })));
+        choices(offsetOptions(ans, [step, -step, 1, -1, step * 2]), ans, `นับทีละ${THAI_NUM[step]} ${seq.map(thaiNum).join(' ')}`);
+        return;
+      }
+      const n = fresh(() => randInt(...L.r));
       const item = pick(ITEMS);
+      if (L.tens) {
+        const t = Math.floor(n / 10), o = n % 10;
+        setPrompt('มีทั้งหมดกี่อัน?', 'แท่งหนึ่งมีสิบอัน มีทั้งหมดกี่อัน');
+        const bars = Array.from({ length: t }, () => el('span', { className: 'ten' }, Array.from({ length: 10 }, () => el('i', { textContent: item }))));
+        const ones = el('span', { className: 'ones' }, Array.from({ length: o }, () => el('i', { textContent: item })));
+        setBoard([...bars, ones], 'tens-board');
+        choices(offsetOptions(n, [10, -10, 1, -1, 11, -9]), n, thaiNum(n));
+        return;
+      }
       let cells = Array.from({ length: n }, () => item);
-      if (lv === 5) {
+      if (L.mix) {
         const other = pick(ITEMS.filter((x) => x !== item));
-        cells = shuffle([...cells, ...Array.from({ length: randInt(3, 6) }, () => other)]);
+        cells = shuffle([...cells, ...Array.from({ length: randInt(3, 7) }, () => other)]);
         setPrompt(`นับเฉพาะ ${item} มีกี่อัน?`, 'นับเฉพาะอันที่บอกนะ มีกี่อัน');
       } else {
         setPrompt('มีกี่อัน?', 'นับดูสิ มีกี่อัน');
       }
       setBoard(cells.map((c) => el('span', { textContent: c })), cells.length > 10 ? 'small' : '');
-      choices(numberOptions(n, opts, 1, 20, lv <= 2 ? 2 : 3), n, THAI_NUM[n]);
+      choices(numberOptions(n, L.o, 1, 30, n <= 5 ? 2 : 3), n, thaiNum(n));
     },
   },
 
   math: {
-    title: 'บวกลบเลข',
-    desc: ['บวก ไม่เกิน 5', 'บวก ไม่เกิน 10', 'ลบ ไม่เกิน 10', 'บวก ไม่เกิน 20', 'บวก/ลบ ไม่เกิน 20'],
+    title: 'บวกลบเลข', icon: '➕', titles: { big: 'คณิตคิดเร็ว' }, icons: { big: '✖️' },
+    levels: {
+      small: [
+        { d: 'บวก ไม่เกิน 3', op: '+', max: 3, pics: true, o: 3 }, { d: 'บวก ไม่เกิน 5', op: '+', max: 5, pics: true, o: 3 },
+        { d: 'บวก ไม่เกิน 10', op: '+', max: 10, pics: true }, { d: 'ลบ ไม่เกิน 5', op: '-', max: 5, pics: true },
+        { d: 'ลบ ไม่เกิน 10', op: '-', max: 10, pics: true },
+      ],
+      big: [
+        { d: 'บวก/ลบ ไม่เกิน 20', ops: '+-', max: 20 }, { d: 'บวกเลข 2 หลัก', op: '+', max: 99 },
+        { d: 'ลบเลข 2 หลัก', op: '-', max: 99 }, { d: 'คูณ แม่ 2–5', op: '×', tables: [2, 5] },
+        { d: 'คูณ/หาร แม่ 2–9', ops: '×÷', tables: [2, 9] },
+      ],
+    },
     round(lv) {
-      const q = fresh(() => {
-        let op = lv === 3 ? '-' : lv === 5 ? pick(['+', '-']) : '+';
-        const max = [5, 10, 10, 20, 20][lv - 1];
-        if (lv >= 4) { // harder: answers/operands above 10
-          if (op === '+') { const a = randInt(4, 15); return { a, b: randInt(Math.max(1, 11 - a), 20 - a), op }; }
-          const a = randInt(11, 20); return { a, b: randInt(1, a - 1), op };
+      const L = lvl(this, lv);
+      const { a, b, op } = fresh(() => {
+        const op = L.ops ? pick([...L.ops]) : L.op;
+        if (op === '×') { const t = randInt(...L.tables), m = randInt(1, 10); return rand(2) ? { a: t, b: m, op } : { a: m, b: t, op }; }
+        if (op === '÷') { const t = randInt(...L.tables), m = randInt(1, 10); return { a: t * m, b: t, op }; }
+        if (op === '+') {
+          if (L.max > 20) { const a = randInt(10, 89); return { a, b: randInt(10, 99 - a), op }; }
+          const a = randInt(1, L.max - 1); return { a, b: randInt(1, L.max - a), op };
         }
-        if (op === '+') { const a = randInt(1, max - 1); return { a, b: randInt(1, max - a), op }; }
-        const a = randInt(2, max); return { a, b: randInt(1, a - 1), op };
+        if (L.max > 20) { const a = randInt(20, 99); return { a, b: randInt(10, a - 1), op }; }
+        const a = randInt(2, L.max); return { a, b: randInt(1, a - 1), op };
       });
-      const { a, b, op } = q;
-      const ans = op === '+' ? a + b : a - b;
-      const word = op === '+' ? 'บวก' : 'ลบ';
-      setPrompt(`${a} ${op === '+' ? '+' : '−'} ${b} = ?`, `${THAI_NUM[a]} ${word} ${THAI_NUM[b]} ได้เท่าไร`);
-      if (lv <= 3) {
+      const ans = { '+': a + b, '-': a - b, '×': a * b, '÷': a / b }[op];
+      const sym = { '+': '+', '-': '−', '×': '×', '÷': '÷' }[op];
+      const word = { '+': 'บวก', '-': 'ลบ', '×': 'คูณ', '÷': 'หาร' }[op];
+      const spoken = `${thaiNum(a)} ${word} ${thaiNum(b)}`;
+      setPrompt(`${a} ${sym} ${b} = ?`, `${spoken} ได้เท่าไร`);
+      if (L.pics) {
         const item = pick(ITEMS);
         const group = (k) => el('span', { textContent: item.repeat(k) });
-        setBoard([group(a), el('span', { className: 'eq', textContent: op === '+' ? '+' : '−' }), group(b)], a + b > 8 ? 'small' : '');
+        setBoard([group(a), el('span', { className: 'eq', textContent: sym }), group(b)], a + b > 8 ? 'small' : '');
       } else {
-        setBoard(el('span', { className: 'huge', textContent: `${a}${op === '+' ? '+' : '−'}${b}` }));
+        setBoard(el('span', { className: 'huge eqn', textContent: `${a}${sym}${b}` }));
       }
-      choices(numberOptions(ans, 4, 0, 20, 3), ans, `${THAI_NUM[a]} ${word} ${THAI_NUM[b]} ได้ ${THAI_NUM[ans]}`);
+      const opts = ans <= 20 && !'×÷'.includes(op)
+        ? numberOptions(ans, L.o || 4, 0, 20, 3)
+        : offsetOptions(ans, op === '×' || op === '÷' ? [1, -1, 2, -2, b, -b, a] : [1, -1, 2, -2, 10, -10, 9, 11]);
+      choices(opts, ans, `${spoken} ได้ ${thaiNum(ans)}`);
     },
   },
 
   memory: {
-    title: 'จับคู่ภาพ',
-    desc: ['ผลไม้ ดูก่อน 3 วิ', 'สัตว์ ดูก่อน 2 วิ', 'ยานพาหนะ ดูก่อน 1 วิ', 'หน้ายิ้มคล้ายกัน', 'จำเอง ไม่มีให้ดู'],
-    pools: [
-      ['🍎', '🍌', '🍇', '🍉', '🍓', '🍊', '🍍'],
-      ['🐶', '🐱', '🐰', '🐼', '🦁', '🐸', '🐵', '🐧'],
-      ['🚗', '🚌', '🚲', '✈️', '🚀', '🚂', '🚁', '⛵'],
-      ['😀', '😃', '😄', '😁', '😆', '😊', '🙂'],
-      ['🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '🟤'],
-    ],
+    title: 'จับคู่ภาพ', icon: '🃏',
+    pools: {
+      fruit: ['🍎', '🍌', '🍇', '🍉', '🍓', '🍊', '🍍'],
+      animal: ['🐶', '🐱', '🐰', '🐼', '🦁', '🐸', '🐵', '🐧'],
+      vehicle: ['🚗', '🚌', '🚲', '✈️', '🚀', '🚂', '🚁', '⛵'],
+      face: ['😀', '😃', '😄', '😁', '😆', '😊', '🙂'],
+      dot: ['🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '🟤'],
+    },
+    levels: {
+      small: [
+        { d: 'ผลไม้ ดูก่อน 4 วิ', pool: 'fruit', pv: 4000 }, { d: 'สัตว์ ดูก่อน 3 วิ', pool: 'animal', pv: 3000 },
+        { d: 'ยานพาหนะ ดูก่อน 2 วิ', pool: 'vehicle', pv: 2000 }, { d: 'สัตว์ ดูก่อน 1 วิ', pool: 'animal', pv: 1000 },
+        { d: 'ผลไม้ จำเอง', pool: 'fruit', pv: 0 },
+      ],
+      big: [
+        { d: 'สัตว์ จำเอง', pool: 'animal', pv: 0 }, { d: 'หน้ายิ้มคล้ายกัน', pool: 'face', pv: 0 },
+        { d: 'วงกลมสี', pool: 'dot', pv: 0 }, { d: 'จับคู่ภาพกับคำ', kind: 'words', pv: 0 },
+        { d: 'จับคู่โจทย์กับคำตอบ', kind: 'math', pv: 0 },
+      ],
+    },
     // one board per level: 5 pairs, each pair = one question
     round(lv) {
-      setPrompt('หาภาพที่เหมือนกัน', 'หาภาพที่เหมือนกันให้ครบห้าคู่นะ');
+      const L = lvl(this, lv);
+      let pairs; // [[cardA, cardB], ...] with { face, txt }
+      if (L.kind === 'words') {
+        pairs = sample(THAI_WORDS, QUESTIONS).map(([e, w]) => [{ face: e }, { face: w, txt: true }]);
+        setPrompt('จับคู่ภาพกับคำ', 'จับคู่ภาพกับคำให้ถูกนะ');
+      } else if (L.kind === 'math') {
+        const used = new Set(); pairs = [];
+        while (pairs.length < QUESTIONS) {
+          const a = randInt(2, 9), b = randInt(2, 9), mul = rand(2), ans = mul ? a * b : a + b;
+          if (used.has(ans)) continue;
+          used.add(ans);
+          pairs.push([{ face: `${a}${mul ? '×' : '+'}${b}`, txt: true }, { face: String(ans), txt: true }]);
+        }
+        setPrompt('จับคู่โจทย์กับคำตอบ', 'จับคู่โจทย์กับคำตอบให้ถูกนะ');
+      } else {
+        pairs = sample(this.pools[L.pool], QUESTIONS).map((e) => [{ face: e }, { face: e }]);
+        setPrompt('หาภาพที่เหมือนกัน', 'หาภาพที่เหมือนกันให้ครบห้าคู่นะ');
+      }
       $('choices').replaceChildren();
-      const preview = [3000, 2000, 1000, 1000, 0][lv - 1];
-      const cards = shuffle(sample(this.pools[lv - 1], QUESTIONS).flatMap((e) => [e, e]));
+      const preview = L.pv;
+      const cards = shuffle(pairs.flatMap(([x, y], key) => [{ ...x, key }, { ...y, key }]));
       const grid = el('div', { className: 'memory five' });
       let first = null, busy = preview > 0;
-      const btns = cards.map((e) => {
+      const btns = cards.map((card) => {
         const c = el('button', { className: 'mcard' + (preview ? ' open' : ''), ariaLabel: 'การ์ด' }, [
           el('span', { className: 'back', textContent: '?' }),
-          el('span', { className: 'face', textContent: e }),
+          el('span', { className: 'face' + (card.txt ? ' txt' : ''), textContent: card.face }),
         ]);
-        c.dataset.face = e;
+        c.dataset.face = card.face;
+        c.dataset.key = card.key;
         c.onclick = () => {
           if (busy || c === first || c.classList.contains('done')) return;
           c.classList.add('open'); tone(520, 0.08);
           if (!first) { first = c; return; }
-          if (first.dataset.face === e) {
+          if (first.dataset.key === c.dataset.key) {
             first.classList.add('done'); c.classList.add('done'); first = null;
             busy = session.q + 1 >= QUESTIONS;
             right();
           } else {
             wrong(); busy = true; const f = first; first = null;
-            later(() => { f.classList.remove('open'); c.classList.remove('open'); busy = false; }, 800);
+            later(() => { f.classList.remove('open'); c.classList.remove('open'); busy = false; }, 900);
           }
         };
         grid.append(c);
@@ -376,61 +505,135 @@ const games = {
   },
 
   color: {
-    title: 'ทายสี',
-    desc: ['4 สีหลัก', '6 สี', '10 สี', '10 สี 6 ตัวเลือก', 'ของสิ่งนี้สีอะไร'],
+    title: 'ทายสี', icon: '🎨', titles: { big: 'สีและคำ' }, icons: { big: '🖌️' },
+    levels: {
+      small: [
+        { d: '3 สี 2 ตัวเลือก', pool: 3, n: 2 }, { d: '4 สี 3 ตัวเลือก', pool: 4, n: 3 }, { d: '6 สี', pool: 6, n: 4 },
+        { d: '10 สี', pool: 10, n: 4 }, { d: 'ของสิ่งนี้สีอะไร', kind: 'obj', n: 4 },
+      ],
+      big: [
+        { d: 'ของสิ่งนี้สีอะไร 6 ตัวเลือก', kind: 'obj', n: 6 }, { d: 'ผสมสี', kind: 'mix', n: 4 },
+        { d: 'อ่านชื่อสี', kind: 'read', n: 4 }, { d: 'สีของตัวหนังสือ', kind: 'stroop', n: 4 },
+        { d: 'สีของตัวหนังสือ 6 ตัวเลือก', kind: 'stroop', n: 6 },
+      ],
+    },
     round(lv) {
-      if (lv === 5) {
+      const L = lvl(this, lv);
+      const pickOpts = (ans, pool, n, also = []) => shuffle([ans, ...also, ...sample(pool.filter((x) => x !== ans && !also.includes(x)), n - 1 - also.length)]);
+      const asSwatches = (names) => names.map((x) => ({ value: x, style: COLOR_HEX[x] }));
+      const names = COLORS.map(([n]) => n);
+      if (L.kind === 'obj') {
         const [emoji, thing, colorName] = fresh(() => pick(COLOR_OBJECTS));
-        const others = sample(COLORS.filter(([n]) => n !== colorName), 3);
-        const opts = shuffle([COLORS.find(([n]) => n === colorName), ...others]);
         setPrompt(`${thing}สีอะไร?`, `${thing}สีอะไร`);
         setBoard(el('span', { className: 'huge', textContent: emoji }));
-        choices(opts.map(([n, c]) => ({ value: n, style: c })), colorName, `${thing}สี${colorName}`);
-        return;
+        choices(asSwatches(pickOpts(colorName, names, L.n)), colorName, `${thing}สี${colorName}`);
+      } else if (L.kind === 'mix') {
+        const [a, b, mixed] = fresh(() => pick(COLOR_MIX));
+        setPrompt(`สี${a} ผสม สี${b} ได้สีอะไร?`, `สี${a} ผสมกับสี${b} ได้สีอะไร`);
+        setBoard([swatch(a), el('span', { className: 'eq', textContent: '+' }), swatch(b), el('span', { className: 'eq', textContent: '=' }), el('span', { className: 'eq', textContent: '❓' })]);
+        choices(asSwatches(pickOpts(mixed, [...names, 'เทา'], L.n, [a])), mixed, `สี${a} ผสมสี${b} ได้สี${mixed}`);
+      } else if (L.kind === 'read') {
+        const name = fresh(() => pick(names));
+        setPrompt('อ่านแล้วแตะสีให้ถูก', 'อ่านคำแล้วแตะสีให้ถูกนะ');
+        setBoard(el('span', { className: 'huge color-word', textContent: `สี${name}` }));
+        choices(asSwatches(pickOpts(name, names, L.n)), name, `สี${name}`);
+      } else if (L.kind === 'stroop') {
+        const inkable = names.filter((x) => x !== 'ขาว');
+        const { word, ink } = fresh(() => { const word = pick(inkable); return { word, ink: pick(inkable.filter((x) => x !== word)) }; });
+        setPrompt('แตะสีของตัวหนังสือ (ไม่ใช่คำที่อ่าน)', 'ดูสีของตัวหนังสือนะ ไม่ใช่คำที่อ่าน');
+        const w = el('span', { className: 'huge color-word stroop', textContent: word });
+        w.style.color = COLOR_HEX[ink];
+        setBoard(w);
+        choices(asSwatches(pickOpts(ink, inkable, L.n, [word])), ink, `ตัวหนังสือสี${ink}`);
+      } else {
+        const pool = names.slice(0, L.pool);
+        const name = fresh(() => pick(pool));
+        setPrompt(`แตะสี${name}`, `แตะสี${name}`);
+        setBoard(el('span', { className: 'huge', textContent: '🎨' }));
+        choices(asSwatches(pickOpts(name, pool, L.n)), name, `สี${name}`);
       }
-      const pool = COLORS.slice(0, [4, 6, 10, 10][lv - 1]);
-      const n = [2, 3, 4, 6][lv - 1];
-      const name = fresh(() => pick(pool)[0]);
-      const opts = shuffle([COLORS.find(([x]) => x === name), ...sample(pool.filter(([x]) => x !== name), n - 1)]);
-      setPrompt(`แตะสี${name}`, `แตะสี${name}`);
-      setBoard(el('span', { className: 'huge', textContent: '🎨' }));
-      choices(opts.map(([x, c]) => ({ value: x, style: c })), name, `สี${name}`);
     },
   },
 
   shape: {
-    title: 'รูปทรง',
-    desc: ['3 รูปทรง', '5 รูปทรง', '7 รูปทรง', '10 รูปทรง', 'สีและมุมหลอกตา'],
+    title: 'รูปทรง', icon: '🔺', titles: { big: 'เรขาคณิต' }, icons: { big: '📐' },
+    levels: {
+      small: [
+        { d: '2 ตัวเลือก', pool: 3, n: 2, same: true }, { d: '3 รูปทรง', pool: 3, n: 3, same: true },
+        { d: '5 รูปทรง', pool: 5, n: 3 }, { d: '7 รูปทรง', pool: 7, n: 4 }, { d: '10 รูปทรง', pool: 10, n: 4 },
+      ],
+      big: [
+        { d: 'รูปนี้มีกี่ด้าน', kind: 'sides' }, { d: 'อ่านชื่อแล้วหารูป', kind: 'read', n: 4 },
+        { d: 'ดูรูปแล้วเลือกชื่อ', kind: 'name', n: 4 }, { d: 'รูปไหนมีกี่ด้าน', kind: 'which' },
+        { d: 'สีและมุมหลอกตา 6 ตัวเลือก', pool: 10, n: 6, rot: true },
+      ],
+    },
     round(lv) {
-      const pool = SHAPES.slice(0, [3, 5, 7, 10, 10][lv - 1]).map(([n]) => n);
-      const n = [2, 3, 4, 4, 6][lv - 1];
+      const L = lvl(this, lv);
+      const all = SHAPES.map(([n]) => n);
+      const big = (name) => shapeSvg(name, pick(SHAPE_COLORS), 0, 'shape');
+      if (L.kind === 'sides') {
+        const [name, sides] = fresh(() => pick(POLYS));
+        setPrompt('รูปนี้มีกี่ด้าน?', 'รูปนี้มีกี่ด้าน');
+        setBoard(big(name));
+        choices([3, 4, 5, 6].map((s) => ({ label: String(s), value: s })), sides, `${name} มี ${THAI_NUM[sides]} ด้าน`);
+        return;
+      }
+      if (L.kind === 'which') {
+        const target = fresh(() => pick([3, 4, 5, 6]));
+        const opts = shuffle([3, 4, 5, 6].map((s) => pick(POLYS.filter(([, k]) => k === s))[0]));
+        const answer = opts.find((n) => POLYS.find(([x]) => x === n)[1] === target);
+        setPrompt(`รูปไหนมี ${target} ด้าน?`, `รูปไหนมี ${THAI_NUM[target]} ด้าน`);
+        setBoard(el('span', { className: 'huge', textContent: '📐' }));
+        choices(opts.map((x) => ({ value: x, node: shapeSvg(x, pick(SHAPE_COLORS)) })), answer, `${answer} มี ${THAI_NUM[target]} ด้าน`);
+        return;
+      }
+      const pool = L.pool ? all.slice(0, L.pool) : all;
       const name = fresh(() => pick(pool));
-      const opts = shuffle([name, ...sample(pool.filter((x) => x !== name), n - 1)]);
-      const sameColor = lv <= 2 ? pick(SHAPE_COLORS) : null;
-      setPrompt(`รูป${name} อยู่ไหน?`, `รูป${name} อยู่ไหน`);
+      const opts = shuffle([name, ...sample(pool.filter((x) => x !== name), L.n - 1)]);
+      if (L.kind === 'name') {
+        setPrompt('รูปนี้ชื่ออะไร?', 'รูปนี้ชื่ออะไร');
+        setBoard(big(name));
+        choices(opts.map((x) => ({ value: x, node: wordOpt(x) })), name, `รูป${name}`);
+        return;
+      }
+      if (L.kind === 'read') setPrompt(`แตะรูป${name}`, 'อ่านแล้วแตะรูปให้ถูกนะ');
+      else setPrompt(`รูป${name} อยู่ไหน?`, `รูป${name} อยู่ไหน`);
       setBoard(el('span', { className: 'huge', textContent: '🔍' }));
+      const sameColor = L.same ? pick(SHAPE_COLORS) : null;
       choices(opts.map((x) => ({
         value: x,
-        node: shapeSvg(x, sameColor || pick(SHAPE_COLORS), lv === 5 ? pick([0, 15, 30, 45, 90]) : 0),
+        node: shapeSvg(x, sameColor || pick(SHAPE_COLORS), L.rot ? pick([0, 15, 30, 45, 90]) : 0),
       })), name, `รูป${name}`);
     },
   },
 
   thai: {
-    title: 'ก ไก่ - ฮ นกฮูก',
-    desc: ['ก – ซ', 'ญ – น', 'บ – ภ', 'ม – ฮ', 'ดูภาพ หาตัวอักษร'],
+    title: 'ก ไก่ - ฮ นกฮูก', icon: 'ก', titles: { big: 'อ่าน-สะกดคำ' }, icons: { big: '📖' },
+    levels: {
+      small: [
+        { d: 'ก – ซ', slice: [0, 8], n: 3 }, { d: 'ญ – น', slice: [8, 15], n: 3 }, { d: 'บ – ภ', slice: [15, 20], n: 4 },
+        { d: 'ม – ฮ', slice: [20, 31], n: 4 }, { d: 'ดูภาพ หาตัวอักษร', slice: [0, 31], n: 4, reverse: true },
+      ],
+      big: [
+        { d: 'ดูภาพ หาพยัญชนะต้น', kind: 'letter' }, { d: 'อ่านคำ เลือกภาพ', kind: 'readpic' },
+        { d: 'ดูภาพ เลือกคำ', kind: 'picword' }, { d: 'เติมพยัญชนะที่หายไป', kind: 'blank' },
+        { d: 'คำไหนสะกดถูก', kind: 'spell' },
+      ],
+    },
     round(lv) {
-      const slices = [[0, 8], [8, 15], [15, 20], [20, 31], [0, 31]];
-      const pool = THAI.slice(...slices[lv - 1]);
+      const L = lvl(this, lv);
+      if (L.kind) return this.bigRound(L);
+      const pool = THAI.slice(...L.slice);
       const [ch, word, emoji] = fresh(() => pick(pool));
       // distractors: prefer the same group, fall back to the whole alphabet
-      const others = sample(pool.filter(([c]) => c !== ch), 3);
-      while (others.length < 3) {
+      const others = sample(pool.filter(([c]) => c !== ch), L.n - 1);
+      while (others.length < L.n - 1) {
         const x = pick(THAI);
         if (x[0] !== ch && !others.includes(x)) others.push(x);
       }
       const opts = shuffle([[ch, word, emoji], ...others]);
-      if (lv === 5) {
+      if (L.reverse) {
         setPrompt(`${word} ... ตัวอะไร?`, `${word} ตัวอะไรเอ่ย`);
         setBoard(el('span', { className: 'huge', textContent: emoji }));
         choices(opts.map(([c]) => ({ label: c, value: c })), ch, `${ch} ${word}`);
@@ -438,6 +641,35 @@ const games = {
         setPrompt(`${ch} ... อะไรนะ?`, `${ch} อะไรเอ่ย`);
         setBoard(el('span', { className: 'huge', textContent: ch }));
         choices(opts.map(([, w, e]) => ({ label: e, small: w, value: w })), word, `${ch} ${word}`);
+      }
+    },
+    bigRound(L) {
+      const [emoji, word] = fresh(() => pick(THAI_WORDS));
+      const fi = firstConsonantIndex(word);
+      const fc = [...word][fi];
+      const otherWords = sample(THAI_WORDS.filter(([, w]) => w !== word), 3);
+      if (L.kind === 'letter') {
+        setPrompt('ขึ้นต้นด้วยพยัญชนะตัวอะไร?', `${word} ขึ้นต้นด้วยพยัญชนะตัวอะไร`);
+        setBoard(el('span', { className: 'huge', textContent: emoji }));
+        choices(shuffle([fc, ...lookalikes(fc, 3)]).map((c) => ({ label: c, value: c })), fc, `${word} ขึ้นต้นด้วย ${fc}`);
+      } else if (L.kind === 'readpic') {
+        setPrompt('อ่านคำแล้วเลือกภาพ', 'อ่านคำแล้วเลือกภาพให้ถูกนะ');
+        setBoard(el('span', { className: 'huge read-word', textContent: word }));
+        choices(shuffle([[emoji, word], ...otherWords]).map(([e, w]) => ({ label: e, value: w })), word, word);
+      } else if (L.kind === 'picword') {
+        setPrompt('ภาพนี้คือคำว่าอะไร?', 'ภาพนี้คือคำว่าอะไร');
+        setBoard(el('span', { className: 'huge', textContent: emoji }));
+        choices(shuffle([word, ...otherWords.map(([, w]) => w)]).map((w) => ({ value: w, node: wordOpt(w) })), word, word);
+      } else if (L.kind === 'blank') {
+        const chars = [...word]; chars[fi] = '_';
+        setPrompt('เติมพยัญชนะที่หายไป', 'เติมพยัญชนะที่หายไปนะ');
+        setBoard([el('span', { className: 'huge', textContent: emoji }), el('span', { className: 'huge read-word', textContent: chars.join('') })]);
+        choices(shuffle([fc, ...lookalikes(fc, 3)]).map((c) => ({ label: c, value: c })), fc, word);
+      } else {
+        const wrongs = lookalikes(fc, 3).map((c) => { const ch = [...word]; ch[fi] = c; return ch.join(''); });
+        setPrompt('คำไหนสะกดถูก?', 'คำไหนสะกดถูก');
+        setBoard(el('span', { className: 'huge', textContent: emoji }));
+        choices(shuffle([word, ...wrongs]).map((w) => ({ value: w, node: wordOpt(w) })), word, word);
       }
     },
   },
@@ -484,11 +716,23 @@ const neighbors = (p) => {
 };
 
 games.slide = {
-  title: 'สไลด์ภาพ',
-  desc: ['เลื่อน 3 ที มีเลขช่วย', 'เลื่อน 6 ที มีเลขช่วย', 'เลื่อน 10 ที มีเลขช่วย', 'เลื่อน 16 ที ไม่มีเลข', 'สลับมั่ว ไม่มีเลข'],
+  title: 'สไลด์ภาพ', icon: '🔢',
+  levels: {
+    small: [
+      { d: 'เลื่อน 2 ที มีเลขช่วย', depth: 2, nums: true }, { d: 'เลื่อน 3 ที มีเลขช่วย', depth: 3, nums: true },
+      { d: 'เลื่อน 5 ที มีเลขช่วย', depth: 5, nums: true }, { d: 'เลื่อน 8 ที มีเลขช่วย', depth: 8, nums: true },
+      { d: 'เลื่อน 12 ที มีเลขช่วย', depth: 12, nums: true },
+    ],
+    big: [
+      { d: 'เลื่อน 12 ที ไม่มีเลข', depth: 12 }, { d: 'เลื่อน 18 ที ไม่มีเลข', depth: 18 },
+      { d: 'เลื่อน 25 ที ไม่มีเลข', depth: 25 }, { d: 'สลับมั่ว ไม่มีเลข', depth: 40 },
+      { d: 'สลับมั่วมาก ไม่มีเลข', depth: 100 },
+    ],
+  },
   round(lv) {
-    const depth = [3, 6, 10, 16, 40][lv - 1];
-    const showNums = lv <= 3;
+    const L = lvl(this, lv);
+    const depth = L.depth;
+    const showNums = !!L.nums;
     const pic = fresh(() => pick(PICTURES));
     // tiles[pos] = tile id (0..7), 8 = blank; solved when tiles[i] === i
     let tiles, blank;
@@ -567,11 +811,22 @@ function jigsawPath(r, c, rows, cols, hE, vE) {
 let jigsawUid = 0;
 
 games.jigsaw = {
-  title: 'ต่อจิ๊กซอว์',
-  desc: ['4 ชิ้น มีภาพจาง', '6 ชิ้น มีภาพจาง', '9 ชิ้น มีภาพจาง', '9 ชิ้น ไม่มีภาพจาง', '12 ชิ้น ไม่มีภาพจาง'],
+  title: 'ต่อจิ๊กซอว์', icon: '🧩',
+  levels: {
+    small: [
+      { d: '4 ชิ้น มีภาพจาง', rc: [2, 2], ghost: true }, { d: '4 ชิ้น', rc: [2, 2] },
+      { d: '6 ชิ้น มีภาพจาง', rc: [2, 3], ghost: true }, { d: '6 ชิ้น', rc: [2, 3] },
+      { d: '9 ชิ้น มีภาพจาง', rc: [3, 3], ghost: true },
+    ],
+    big: [
+      { d: '9 ชิ้น', rc: [3, 3] }, { d: '12 ชิ้น มีภาพจาง', rc: [3, 4], ghost: true }, { d: '12 ชิ้น', rc: [3, 4] },
+      { d: '16 ชิ้น มีภาพจาง', rc: [4, 4], ghost: true }, { d: '16 ชิ้น', rc: [4, 4] },
+    ],
+  },
   round(lv) {
-    const [rows, cols] = [[2, 2], [2, 3], [3, 3], [3, 3], [3, 4]][lv - 1];
-    const ghost = lv <= 3;
+    const L = lvl(this, lv);
+    const [rows, cols] = L.rc;
+    const ghost = !!L.ghost;
     const W = cols * 100, H = rows * 100;
     const pic = fresh(() => pick(PICTURES));
     const uid = ++jigsawUid;
@@ -588,7 +843,7 @@ games.jigsaw = {
 
     const board = el('div', { className: 'jig-board' });
     board.style.aspectRatio = `${cols} / ${rows}`;
-    if (rows === 3 && cols === 3) board.style.width = 'min(290px, 76vw)';
+    if (rows === cols && rows >= 3) board.style.width = rows === 4 ? 'min(310px, 80vw)' : 'min(290px, 76vw)';
     const outlines = [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) outlines.push(jigsawPath(r, c, rows, cols, hE, vE));
     board.append(svgNode(`<svg class="jig-bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">` +
@@ -618,7 +873,7 @@ games.jigsaw = {
 
     const cellPx = () => board.clientWidth / cols;
     // smaller tray pieces when there are more of them, so board + tray fit one screen
-    tray.dataset.scale = rows * cols <= 6 ? 0.72 : rows * cols <= 9 ? 0.56 : 0.5;
+    tray.dataset.scale = rows * cols <= 6 ? 0.72 : rows * cols <= 9 ? 0.56 : rows * cols <= 12 ? 0.5 : 0.44;
     tray.dataset.cols = cols;
     function sizeTray() {
       tray.style.setProperty('--pw', `${cellPx() * 1.5 * tray.dataset.scale}px`);
@@ -715,8 +970,19 @@ window.addEventListener('resize', () => {
 
 // ---------- odd one out ----------
 games.odd = {
-  title: 'หาตัวที่ต่าง',
-  desc: ['4 ช่อง ต่างกันชัด', '9 ช่อง', '12 ช่อง คล้ายกัน', '16 ช่อง คล้ายมาก', 'ตัวไหนหันคนละทาง'],
+  title: 'หาตัวที่ต่าง', icon: '🔍',
+  levels: {
+    small: [
+      { d: '4 ช่อง ต่างกันชัด', size: 4, cols: 2, set: 0 }, { d: '6 ช่อง ต่างกันชัด', size: 6, cols: 3, set: 0 },
+      { d: '9 ช่อง', size: 9, cols: 3, set: 1 }, { d: '9 ช่อง คล้ายกัน', size: 9, cols: 3, set: 2 },
+      { d: '12 ช่อง คล้ายกัน', size: 12, cols: 4, set: 2 },
+    ],
+    big: [
+      { d: '16 ช่อง คล้ายกัน', size: 16, cols: 4, set: 2 }, { d: '16 ช่อง คล้ายมาก', size: 16, cols: 4, set: 3 },
+      { d: 'ตัวไหนหันคนละทาง', size: 16, cols: 4, set: 4 }, { d: '20 ช่อง คล้ายมาก', size: 20, cols: 5, set: 3 },
+      { d: '25 ช่อง หันคนละทาง', size: 25, cols: 5, set: 4 },
+    ],
+  },
   sets: [
     [['🐶', '🍎'], ['🚗', '🌸'], ['⭐', '🐟'], ['🎈', '🐢'], ['🍌', '⚽'], ['🐱', '🚀'], ['🌞', '🍦']],
     [['🍎', '🍌'], ['🐶', '🐱'], ['🚗', '🚌'], ['🌸', '🌻'], ['🐟', '🐙'], ['🍓', '🍇'], ['⚽', '🏀']],
@@ -725,23 +991,24 @@ games.odd = {
     [['🐟'], ['🐌'], ['🚗'], ['🐢'], ['🦆'], ['🐘'], ['🐕'], ['🐊'], ['🦒'], ['🚂'], ['🐓'], ['🚜']],
   ],
   round(lv) {
-    const size = [4, 9, 12, 16, 16][lv - 1];
-    const cols = [2, 3, 4, 4, 4][lv - 1];
-    const set = fresh(() => pick(this.sets[lv - 1]));
+    const L = lvl(this, lv);
+    const { size, cols } = L;
+    const flip = L.set === 4;
+    const set = fresh(() => pick(this.sets[L.set]));
     // randomly swap which emoji is the "many" and which is the odd one
-    const [same, diff] = lv === 5 ? [set[0], set[0]] : rand(2) ? set : [set[1], set[0]];
+    const [same, diff] = flip ? [set[0], set[0]] : rand(2) ? set : [set[1], set[0]];
     const oddPos = rand(size);
-    if (lv === 5) setPrompt('ตัวไหนหันคนละทาง?', 'หาตัวที่หันไปคนละทางนะ');
+    if (flip) setPrompt('ตัวไหนหันคนละทาง?', 'หาตัวที่หันไปคนละทางนะ');
     else setPrompt('ตัวไหนไม่เหมือนเพื่อน?', 'หาตัวที่ไม่เหมือนเพื่อนนะ');
     $('choices').replaceChildren();
     const grid = el('div', { className: 'odd-grid' });
     grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-    grid.style.setProperty('--odd-size', ['3.6rem', '3rem', '2.4rem', '2.2rem', '2.2rem'][lv - 1]);
+    grid.style.setProperty('--odd-size', { 4: '3.6rem', 6: '3.2rem', 9: '3rem', 12: '2.4rem', 16: '2.2rem', 20: '1.9rem', 25: '1.7rem' }[size]);
     let done = false;
     for (let i = 0; i < size; i++) {
       const isOdd = i === oddPos;
       const face = el('span', { textContent: isOdd ? diff : same });
-      if (lv === 5 && isOdd) face.className = 'flip';
+      if (flip && isOdd) face.className = 'flip';
       const b = el('button', { className: 'odd-item', ariaLabel: isOdd ? 'ตัวที่ต่าง' : 'ตัวเหมือน' }, [face]);
       b.onclick = () => {
         if (done) return;
@@ -764,12 +1031,22 @@ const PADS = [
   { color: '#ff8c1a', icon: '🦊', freq: 659 },
 ];
 games.simon = {
-  title: 'จำลำดับ',
-  desc: ['3 ปุ่ม จำ 2 ตัว', '4 ปุ่ม จำ 3 ตัว', '4 ปุ่ม จำ 4 ตัว', '6 ปุ่ม จำ 4 ตัว', '6 ปุ่ม จำ 5 ตัว เร็วขึ้น'],
+  title: 'จำลำดับ', icon: '🎵',
+  levels: {
+    small: [
+      { d: '3 ปุ่ม จำ 2 ตัว', pads: 3, len: 2, speed: 800 }, { d: '3 ปุ่ม จำ 3 ตัว', pads: 3, len: 3, speed: 750 },
+      { d: '4 ปุ่ม จำ 3 ตัว', pads: 4, len: 3, speed: 700 }, { d: '4 ปุ่ม จำ 4 ตัว', pads: 4, len: 4, speed: 650 },
+      { d: '6 ปุ่ม จำ 4 ตัว', pads: 6, len: 4, speed: 650 },
+    ],
+    big: [
+      { d: '4 ปุ่ม จำ 4 ตัว', pads: 4, len: 4, speed: 600 }, { d: '4 ปุ่ม จำ 5 ตัว', pads: 4, len: 5, speed: 550 },
+      { d: '6 ปุ่ม จำ 5 ตัว', pads: 6, len: 5, speed: 500 }, { d: '6 ปุ่ม จำ 6 ตัว', pads: 6, len: 6, speed: 450 },
+      { d: '6 ปุ่ม จำ 7 ตัว เร็วมาก', pads: 6, len: 7, speed: 400 },
+    ],
+  },
   round(lv) {
-    const nPads = [3, 4, 4, 6, 6][lv - 1];
-    const len = [2, 3, 4, 4, 5][lv - 1];
-    const speed = [700, 650, 600, 550, 450][lv - 1];
+    const L = lvl(this, lv);
+    const nPads = L.pads, len = L.len, speed = L.speed;
     const pads = PADS.slice(0, nPads);
     const seq = fresh(() => Array.from({ length: len }, () => rand(nPads)));
     let input = 0, playing = true, done = false;
@@ -824,16 +1101,30 @@ games.simon = {
 };
 
 // ---------- progress ----------
-function gp(name) { return (me().progress[name] ||= { unlocked: 1, best: {} }); }
+// progress key per age group: 3-6 uses the plain game name (older saves stay valid), 7-10 adds "@big"
+const progressKey = (name, a = age()) => (a === 'big' ? `${name}@big` : name);
+function gp(name) { return (me().progress[progressKey(name)] ||= { unlocked: 1, best: {} }); }
 function saveProgress() { savePlayers(); }
-function statsOf(p) {
+function statsOf(p, a = p.age || 'small') {
   let passed = 0, trophies = 0;
-  for (const g of Object.values(p.progress)) for (const s of Object.values(g.best)) { passed++; trophies += s; }
+  for (const [key, g] of Object.entries(p.progress)) {
+    if (key.endsWith('@big') !== (a === 'big')) continue;
+    for (const s of Object.values(g.best)) { passed++; trophies += s; }
+  }
   return { passed, trophies };
 }
 
 // ---------- players & leaderboard ----------
 let chosenAvatar = AVATARS[0];
+let chosenAge = 'small';
+function renderAgePick() {
+  $('agePick').replaceChildren(...Object.entries(AGES).map(([key, a]) => {
+    const b = el('button', { className: 'age-opt' + (key === chosenAge ? ' sel' : '') },
+      [el('span', { className: 'ai', textContent: a.icon }), el('span', { textContent: a.label })]);
+    b.onclick = () => { chosenAge = key; say(`เด็ก ${a.say}`); renderAgePick(); };
+    return b;
+  }));
+}
 
 function showPlayers() {
   stopAll();
@@ -856,7 +1147,7 @@ function showPlayers() {
     const row = el('li', { className: 'rank-row' + (p.id === currentId ? ' me' : '') }, [
       el('span', { className: 'rank', textContent: ['🥇', '🥈', '🥉'][i] || i + 1 }),
       el('span', { className: 'av', textContent: p.avatar }),
-      el('div', { className: 'info' }, [name, el('div', { className: 'sub', textContent: `ผ่าน ${passed}/${total} ด่าน · 🏅 ${trophies}` })]),
+      el('div', { className: 'info' }, [name, el('div', { className: 'sub', textContent: `${AGES[p.age || 'small'].icon} ${AGES[p.age || 'small'].label} · ผ่าน ${passed}/${total} · 🏅 ${trophies}` })]),
       el('span', { className: 'score', textContent: `⭐ ${p.score}` }),
       del,
     ]);
@@ -866,6 +1157,7 @@ function showPlayers() {
   $('newPlayerTitle').textContent = players.length ? 'เพิ่มผู้เล่นใหม่' : 'สวัสดี! หนูชื่ออะไร?';
   $('rankTitle').classList.toggle('hidden', !players.length);
   chosenAvatar = AVATARS.find((a) => !players.some((p) => p.avatar === a)) || AVATARS[0];
+  renderAgePick();
   $('avatarPick').replaceChildren(...AVATARS.map((a) => {
     const b = el('button', { textContent: a, className: a === chosenAvatar ? 'sel' : '', ariaLabel: a });
     b.onclick = () => { chosenAvatar = a; tone(600, 0.08); showAvatarSel(); };
@@ -894,7 +1186,7 @@ function addPlayer() {
   }
   const existing = players.find((p) => p.name === name);
   if (existing) { input.value = ''; selectPlayer(existing.id); return; }
-  const p = { id: Date.now().toString(36) + rand(1000), name, avatar: chosenAvatar, score: 0, progress: {} };
+  const p = { id: Date.now().toString(36) + rand(1000), name, avatar: chosenAvatar, age: chosenAge, score: 0, progress: {} };
   // carry over scores saved before player profiles existed
   if (!players.length) {
     p.score = store.get('stars', 0);
@@ -935,15 +1227,35 @@ function updateGreeting() {
   const b = $('greet').querySelector('b');
   if (b) b.textContent = g.name; // name inserted as text, never as HTML
 }
-function showMenu() { stopAll(); session = null; show('menu'); updateGreeting(); }
+// menu cards and the age switch follow the current player's age group
+function renderMenu() {
+  const a = age();
+  document.body.classList.toggle('age-big', a === 'big');
+  document.querySelectorAll('.game-card[data-game]').forEach((card) => {
+    card.replaceChildren(el('span', { className: 'big', textContent: iconOf(card.dataset.game) }),
+      el('span', { className: 'lbl', textContent: titleOf(card.dataset.game) }));
+  });
+  $('ageSwitch').replaceChildren(...Object.entries(AGES).map(([key, g]) => {
+    const b = el('button', { className: 'age-tab' + (key === a ? ' sel' : ''), ariaLabel: `เกมสำหรับ ${g.label}` },
+      [el('span', { textContent: g.icon }), el('span', { textContent: g.label })]);
+    b.onclick = () => {
+      if (!me() || key === age()) return;
+      me().age = key; savePlayers(); renderMenu();
+      say(`เกมสำหรับเด็ก ${g.say}`);
+      confetti(lastTouch.x, lastTouch.y, 12, { spread: 100 });
+    };
+    return b;
+  }));
+}
+function showMenu() { stopAll(); session = null; show('menu'); updateGreeting(); renderMenu(); }
 
 function showLevels(name) {
   if (!me()) return showPlayers();
   stopAll();
   currentGame = name;
   const g = games[name], p = gp(name);
-  show('levels', g.title);
-  say(g.title);
+  show('levels', titleOf(name));
+  say(titleOf(name));
   // the level to play next gets a gentle pulse
   const nextLv = Array.from({ length: LEVELS }, (_, i) => i + 1).find((lv) => lv <= p.unlocked && !p.best[lv]);
   $('levelGrid').replaceChildren(...Array.from({ length: LEVELS }, (_, i) => {
@@ -952,7 +1264,7 @@ function showLevels(name) {
       el('span', { className: 'num', textContent: isLocked ? '🔒' : lv }),
       el('span', { className: 'lvl-text' }, [
         el('span', { className: 'lvl-stars', textContent: isLocked ? '🔒🔒🔒' : '⭐'.repeat(best) + '☆'.repeat(3 - best) }),
-        el('span', { className: 'lvl-desc', textContent: `ด่าน ${lv} · ${g.desc[i]}` }),
+        el('span', { className: 'lvl-desc', textContent: `ด่าน ${lv} · ${g.levels[age()][i].d}` }),
       ]),
     ]);
     b.onclick = () => { if (isLocked) { sfxBad(); say('ผ่านด่านก่อนหน้าก่อนนะ'); } else { say(`ด่าน${THAI_NUM[lv]}`); startLevel(name, lv); } };
@@ -964,7 +1276,7 @@ function startLevel(name, level) {
   stopAll();
   currentGame = name;
   session = { game: name, level, q: 0, mistakes: 0, last: null };
-  show('game', games[name].title);
+  show('game', titleOf(name));
   nextQuestion(true);
 }
 
@@ -994,7 +1306,7 @@ function finishLevel() {
   later(() => confetti(0, 0, s === 3 ? 60 : 30, { rain: true }), 200);
   $('resultText').textContent = mistakes === 0 ? 'ไม่ผิดเลยสักข้อ เก่งมาก!' : `ตอบผิด ${mistakes} ครั้ง ลองใหม่ให้ได้ 3 ดาวนะ`;
   $('nextLevelBtn').classList.toggle('hidden', last);
-  show('result', games[game].title);
+  show('result', titleOf(game));
   say(last ? 'ยอดเยี่ยม ผ่านครบทุกด่านแล้ว' : `เก่งมาก ผ่านด่าน${THAI_NUM[level]}แล้ว`);
 }
 
@@ -1080,7 +1392,8 @@ $('replayBtn').onclick = () => startLevel(session.game, session.level);
 $('levelsBtn').onclick = () => showLevels(session.game);
 $('soundBtn').onclick = () => { soundOn = !soundOn; store.set('sound', soundOn); updateSoundBtn(); };
 if (!me() && players.length) currentId = players[0].id;
-updateStars(); updateSoundBtn(); updateGreeting();
+players.forEach((p) => { p.age ||= 'small'; }); // saves from before age groups -> 3-6
+updateStars(); updateSoundBtn(); updateGreeting(); renderMenu();
 if (!me()) showPlayers();
 
 // ---------- PWA ----------
